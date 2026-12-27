@@ -8,8 +8,9 @@ AJAR=${ANDROID_JAR:-$SDK/platforms/android-34/android.jar}
 cd "$(dirname "$0")"
 rm -rf build && mkdir -p build/classes build/gen build/libs app/libs
 # Binary repo me na ho to Maven se le lo (GitHub build ke liye)
-[ -f app/libs/vosk-android-0.3.47.aar ] || curl -fsSL -o app/libs/vosk-android-0.3.47.aar https://repo1.maven.org/maven2/com/alphacephei/vosk-android/0.3.47/vosk-android-0.3.47.aar
-[ -f app/libs/jna-5.13.0.aar ] || curl -fsSL -o app/libs/jna-5.13.0.aar https://repo1.maven.org/maven2/net/java/dev/jna/jna/5.13.0/jna-5.13.0.aar
+# repo1.maven.org GitHub runners ko 429 deta hai, isliye Google mirror + retry
+[ -f app/libs/vosk-android-0.3.47.aar ] || curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 -o app/libs/vosk-android-0.3.47.aar https://maven-central.storage-download.googleapis.com/maven2/com/alphacephei/vosk-android/0.3.47/vosk-android-0.3.47.aar
+[ -f app/libs/jna-5.13.0.aar ] || curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 -o app/libs/jna-5.13.0.aar https://maven-central.storage-download.googleapis.com/maven2/net/java/dev/jna/jna/5.13.0/jna-5.13.0.aar
 # Video/icon binary repo me na ho to placeholder banao taaki build na ruke
 python3 - <<'PYEOF'
 import os,struct,zlib
@@ -40,10 +41,10 @@ $BT/aapt2 compile --dir app/src/main/res -o build/res.zip
 # Hindi voice model app ke andar (v7.15): download intezaar nahi.
 # Repo me na ho to yahin se le lo (GitHub build).
 mkdir -p app/src/main/assets
-[ -f app/src/main/assets/vosk-model-small-hi-0.22.zip ] || curl -fsSL -o app/src/main/assets/vosk-model-small-hi-0.22.zip https://alphacephei.com/vosk/models/vosk-model-small-hi-0.22.zip
+[ -f app/src/main/assets/vosk-model-small-hi-0.22.zip ] || curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 -o app/src/main/assets/vosk-model-small-hi-0.22.zip https://alphacephei.com/vosk/models/vosk-model-small-hi-0.22.zip
 $BT/aapt2 link -o build/unsigned.apk -I $AJAR --manifest app/src/main/AndroidManifest.xml \
   -A app/src/main/assets \
-  --min-sdk-version 26 --target-sdk-version 34 --version-code 75 --version-name 7.19 \
+  --min-sdk-version 26 --target-sdk-version 34 --version-code 76 --version-name 7.20 \
   --java build/gen build/res.zip
 $JAVA_HOME/bin/javac -encoding UTF-8 -source 17 -target 17 -cp $AJAR:$VOSK_JAR:$JNA_JAR -d build/classes \
   $(find app/src/main/java build/gen -name '*.java')
