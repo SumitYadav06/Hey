@@ -18,13 +18,15 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-      - uses: android-actions/setup-android@v3
       - name: Install Android SDK packages
         run: |
-          yes | sdkmanager --licenses > /dev/null || true
-          sdkmanager "platforms;android-34" "build-tools;34.0.0"
+          echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT ANDROID_HOME=$ANDROID_HOME"
+          SDK="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          SDKM="$SDK/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKM" --licenses > /dev/null || true
+          "$SDKM" "platforms;android-34" "build-tools;34.0.0"
           mkdir -p "$HOME/Android"
-          ln -sfn "$ANDROID_SDK_ROOT" "$HOME/Android/Sdk"
+          ln -sfn "$SDK" "$HOME/Android/Sdk"
           ls "$HOME/Android/Sdk/build-tools/34.0.0/aapt2"
       - name: Build APK from repo source
         run: |
