@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Component naam pkg/class format me hi hona chahiye: bina slash
+     ke system inhe padh nahi pata, session service null reh jata
+     tha aur home long-press par kuch khulta hi nahi tha (v6.8). -->
+<voice-interaction-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:recognitionService="com.prabhu.heyshri/com.prabhu.heyshri.ShriRecognitionService"
+    android:sessionService="com.prabhu.heyshri/com.prabhu.heyshri.ShriVoiceInteractionSessionService"
+    android:supportsAssist="true"
+    android:supportsLaunchVoiceAssistFromKeyguard="true"
+    android:settingsActivity="com.prabhu.heyshri/com.prabhu.heyshri.MainActivity" />

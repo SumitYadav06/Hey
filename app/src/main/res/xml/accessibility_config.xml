@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Event types kam: typeWindowContentChanged har chhoti badlav par
+     baarish ki tarah aata tha aur service use istemal hi nahi karti
+     (actions getRootInActiveWindow se hote hain). Sirf window state.
+     flagIncludeNotImportantViews + flagRetrieveInteractiveWindows:
+     Send/Subscribe jaise button tree me chhupe na rahein.
+     canTakeScreenshot nahi rakha: screenshot global action se hota
+     hai, us capability ki zaroorat nahi. -->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:notificationTimeout="100"
+    android:accessibilityFlags="flagReportViewIds|flagIncludeNotImportantViews|flagRetrieveInteractiveWindows"
+    android:canRetrieveWindowContent="true"
+    android:canPerformGestures="true"
+    android:settingsActivity="com.prabhu.heyshri.MainActivity"
+    android:description="@string/accessibility_desc"/>

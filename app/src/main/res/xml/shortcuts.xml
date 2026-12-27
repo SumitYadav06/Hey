@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="listen"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_listen"
+        android:shortcutLongLabel="@string/shortcut_listen_long">
+        <!-- LISTEN action hi asal signal hai: MainActivity is action
+             par mic kholti hai. Extra String hai, boolean nahi,
+             isliye us par bharosa nahi. -->
+        <intent
+            android:action="com.prabhu.heyshri.action.LISTEN"
+            android:targetPackage="com.prabhu.heyshri"
+            android:targetClass="com.prabhu.heyshri.MainActivity">
+            <extra android:name="listen" android:value="true" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="youtube"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_youtube"
+        android:shortcutLongLabel="@string/shortcut_youtube">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.prabhu.heyshri"
+            android:targetClass="com.prabhu.heyshri.MainActivity">
+            <extra android:name="command" android:value="YouTube खोलो" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="torch"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_torch"
+        android:shortcutLongLabel="@string/shortcut_torch">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.prabhu.heyshri"
+            android:targetClass="com.prabhu.heyshri.MainActivity">
+            <extra android:name="command" android:value="टॉर्च चालू करो" />
+        </intent>
+    </shortcut>
+</shortcuts>

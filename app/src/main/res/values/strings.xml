@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Hey Shri</string>
+    <string name="accessibility_desc">Sirf jab aap khud on karein. Hey Shri aapke bole hue command par back, home, scroll, screen padhna aur screenshot jaise kaam karta hai. Screen ka text phone par hi rehta hai, lekin agar aapne Settings me apni Gemini API key lagayi hai to screen ke sawal ka jawab dene ke liye screen ka text Google Gemini cloud ko bheja ja sakta hai.</string>
+    <string name="widget_desc">Tap karke Hey Shri se boliye — free Hindi voice assistant</string>
+    <string name="shortcut_listen">🎤 Boliye</string>
+    <string name="shortcut_listen_long">Hey Shri sunna shuru karegi</string>
+    <string name="shortcut_youtube">▶ YouTube खोलो</string>
+    <string name="shortcut_torch">🔦 टॉर्च चालू करो</string>
+    <color name="ic_launcher_background">#050B18</color>
+</resources>
