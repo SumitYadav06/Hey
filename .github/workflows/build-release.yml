@@ -33,13 +33,13 @@ jobs:
           export ANDROID_JAR="$SDK/platforms/android-34/android.jar"
           chmod +x build.sh
           ./build.sh
-          ls -lh out/HeyShri.apk
+          ls -lh HeyShri.apk
       - name: Publish release with built APK
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           if gh release view v7.20 > /dev/null 2>&1; then
-            gh release upload v7.20 out/HeyShri.apk --clobber
+            gh release upload v7.20 HeyShri.apk --clobber
           else
-            gh release create v7.20 out/HeyShri.apk --title "HeyShri v7.20" --notes "APK built by GitHub Actions from the full source code in this repository."
+            gh release create v7.20 HeyShri.apk --title "HeyShri v7.20" --notes "APK built by GitHub Actions from the full source code in this repository."
           fi
