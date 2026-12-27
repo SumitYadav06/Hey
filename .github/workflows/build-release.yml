@@ -1,0 +1,43 @@
+name: Build and release APK
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/build-release.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+      - name: Install Android SDK packages
+        run: |
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager "platforms;android-34" "build-tools;34.0.0"
+          mkdir -p "$HOME/Android"
+          ln -sfn "$ANDROID_SDK_ROOT" "$HOME/Android/Sdk"
+          ls "$HOME/Android/Sdk/build-tools/34.0.0/aapt2"
+      - name: Build APK from repo source
+        run: |
+          find app/src/main -type f | sort
+          chmod +x build.sh
+          ./build.sh
+          ls -lh out/HeyShri.apk
+      - name: Publish release with built APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view v7.20 > /dev/null 2>&1; then
+            gh release upload v7.20 out/HeyShri.apk --clobber
+          else
+            gh release create v7.20 out/HeyShri.apk --title "HeyShri v7.20" --notes "APK built by GitHub Actions from the full source code in this repository."
+          fi
