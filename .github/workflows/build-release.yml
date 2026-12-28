@@ -38,8 +38,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view v7.20 > /dev/null 2>&1; then
-            gh release upload v7.20 HeyShri.apk --clobber
+          if gh release view v7.23 > /dev/null 2>&1; then
+            gh release upload v7.23 HeyShri.apk --clobber
           else
-            gh release create v7.20 HeyShri.apk --title "HeyShri v7.20" --notes "APK built by GitHub Actions from the full source code in this repository."
+            gh release create v7.23 HeyShri.apk --title "HeyShri v7.23" --notes "APK built by GitHub Actions from the full source code in this repository."
           fi
