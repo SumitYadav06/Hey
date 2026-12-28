@@ -3,17 +3,120 @@ name: Build and release APK
 on:
   workflow_dispatch:
   push:
-    paths:
-      - ".github/workflows/build-release.yml"
+    branches: [main]
+    paths-ignore:
+      - "HeyShri-source.zip"
+  workflow_run:
+    workflows: ["Unzip source"]
+    types: [completed]
 
 permissions:
   contents: write
 
+concurrency:
+  group: build-release
+  cancel-in-progress: false
+
 jobs:
   build:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main
+      - id: ver
+        name: Read version from build.sh
+        run: |
+          VERSION=$(grep -oE -- '--version-name [0-9]+(\.[0-9]+)+' build.sh | head -1 | awk '{print $2}')
+          test -n "$VERSION"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Building HeyShri v$VERSION"
+      - name: Inject in-app auto-update checker
+        run: |
+          python3 - <<'PY'
+          import pathlib, re
+          pkg = pathlib.Path('app/src/main/java/com/prabhu/heyshri')
+          code = '''package com.prabhu.heyshri;
+          import android.app.Activity;
+          import android.app.AlertDialog;
+          import android.content.Intent;
+          import android.net.Uri;
+          import org.json.JSONArray;
+          import org.json.JSONObject;
+          import java.io.BufferedReader;
+          import java.io.InputStreamReader;
+          import java.net.HttpURLConnection;
+          import java.net.URL;
+          public class UpdateChecker {
+              public static void check(final Activity a) {
+                  new Thread(new Runnable() {
+                      public void run() {
+                          try {
+                              HttpURLConnection c = (HttpURLConnection) new URL("https://api.github.com/repos/SumitYadav06/Hey/releases/latest").openConnection();
+                              c.setRequestProperty("Accept", "application/vnd.github+json");
+                              c.setConnectTimeout(8000);
+                              c.setReadTimeout(8000);
+                              BufferedReader r = new BufferedReader(new InputStreamReader(c.getInputStream()));
+                              StringBuilder sb = new StringBuilder();
+                              String line;
+                              while ((line = r.readLine()) != null) sb.append(line);
+                              r.close();
+                              JSONObject o = new JSONObject(sb.toString());
+                              final String tag = o.optString("tag_name", "");
+                              String cur = a.getPackageManager().getPackageInfo(a.getPackageName(), 0).versionName;
+                              if (cur == null) cur = "0";
+                              if (!newer(tag.replace("v", ""), cur)) return;
+                              String url = o.optString("html_url", "https://github.com/SumitYadav06/Hey/releases/latest");
+                              JSONArray assets = o.optJSONArray("assets");
+                              if (assets != null) {
+                                  for (int i = 0; i < assets.length(); i++) {
+                                      JSONObject as = assets.getJSONObject(i);
+                                      if (as.optString("name", "").endsWith(".apk")) url = as.optString("browser_download_url", url);
+                                  }
+                              }
+                              final String apk = url;
+                              a.runOnUiThread(new Runnable() {
+                                  public void run() {
+                                      try {
+                                          new AlertDialog.Builder(a)
+                                              .setTitle("Naya update aa gaya " + tag)
+                                              .setMessage("HeyShri ka naya version ready hai. Update dabate hi naya APK download hoga, phir Install kar dein.")
+                                              .setPositiveButton("Update", (d, w) -> a.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(apk))))
+                                              .setNegativeButton("Baad me", null)
+                                              .show();
+                                      } catch (Exception ignored) {}
+                                  }
+                              });
+                          } catch (Exception ignored) {}
+                      }
+                  }).start();
+              }
+              private static boolean newer(String latest, String cur) {
+                  String[] l = latest.split("\\.");
+                  String[] c = cur.split("\\.");
+                  int n = Math.max(l.length, c.length);
+                  for (int i = 0; i < n; i++) {
+                      int lv = i < l.length ? num(l[i]) : 0;
+                      int cv = i < c.length ? num(c[i]) : 0;
+                      if (lv != cv) return lv > cv;
+                  }
+                  return false;
+              }
+              private static int num(String s) {
+                  try { return Integer.parseInt(s.replaceAll("[^0-9]", "")); } catch (Exception e) { return 0; }
+              }
+          }
+          '''
+          (pkg / 'UpdateChecker.java').write_text(code)
+          main = pkg / 'MainActivity.java'
+          s = main.read_text()
+          if 'UpdateChecker.check' not in s:
+              s2, n = re.subn(r'(super\.onCreate\([^;]*\);)', r'\1\n        UpdateChecker.check(this);', s, count=1)
+              print('MainActivity patched:', n)
+              main.write_text(s2)
+          PY
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -34,12 +137,22 @@ jobs:
           chmod +x build.sh
           ./build.sh
           ls -lh HeyShri.apk
-      - name: Publish release with built APK
+      - name: Publish release and delete old releases
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.ver.outputs.tag }}
         run: |
-          if gh release view v7.27 > /dev/null 2>&1; then
-            gh release upload v7.27 HeyShri.apk --clobber
+          NOTES="APK built automatically by GitHub Actions from the code in this repo. Code edit karte hi naya APK yahin ban jata hai, app khud update bata deta hai. Direct download: https://github.com/SumitYadav06/Hey/releases/download/$TAG/HeyShri.apk"
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" HeyShri.apk --clobber
+            gh release edit "$TAG" --title "HeyShri $TAG" --notes "$NOTES" --latest
           else
-            gh release create v7.27 HeyShri.apk --title "HeyShri v7.27" --notes "APK built by GitHub Actions from the full source code in this repository."
+            gh release create "$TAG" HeyShri.apk --title "HeyShri $TAG" --notes "$NOTES" --latest
           fi
+          gh release list --limit 100 --json tagName --jq '.[].tagName' | while read -r t; do
+            if [ -n "$t" ] && [ "$t" != "$TAG" ]; then
+              echo "Deleting old release $t"
+              gh release delete "$t" --yes --cleanup-tag || true
+            fi
+          done
+          gh release list
