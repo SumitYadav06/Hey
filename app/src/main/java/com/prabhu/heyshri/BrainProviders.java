@@ -31,24 +31,56 @@ final class BrainProviders {
             "openai/gpt-oss-20b"),
     };
 
+    static String modelsUrl(Provider p) {
+        return p.url.replace("/chat/completions", "/models");
+    }
+
+    /** Paste me line toot jaye/space aa jaye to key kat-ti thi
+     *  (v7.28 screenshot: sahi key bhi galat boli gayi).
+     *  Saari whitespace hata kar poori gsk_ key nikalo. */
+    static String cleanKey(String raw) {
+        if (raw == null) return "";
+        String joined = raw.replaceAll("\\s+", "");
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("gsk_[A-Za-z0-9_-]+").matcher(joined);
+        if (m.find()) return m.group();
+        return joined.replaceAll("^[\"'`,;:]+|[\"'`,;:]+$", "");
+    }
+
     /** Groq key gsk_ se shuru hoti hai (v7.19). */
     static boolean looksLikeGroqKey(String k) {
         return k != null && k.startsWith("gsk_") && k.length() >= 30;
     }
 
-    /** Key test ka natija kam shabdon me (v7.19). */
+    /** Key test ka natija kam shabdon me (v7.19).
+     *  v7.28: asal wajah — 403/access/model ko "key galat"
+     *  kabhi mat bolo, sirf invalid key par hi galat bolo. */
     static String keyResult(int code, String name) {
+        return keyResult(code, name, "");
+    }
+    static String keyResult(int code, String name, String body) {
         if (code >= 200 && code < 300)
             return "Ho gaya Boss, dimag chal gaya";
-        if (code == 401 || code == 403)
-            return "Boss, " + name + " key galat hai";
+        String b = body == null ? "" : body.toLowerCase(java.util.Locale.ROOT);
+        if (b.contains("invalid_api_key") || b.contains("invalid api key")
+                || b.contains("incorrect api key"))
+            return "Boss, " + name + " key galat hai — nayi key paste karo";
+        if (code == 401)
+            return "Boss, " + name + " key nahi mani gayi — nayi key banao";
+        if (code == 403)
+            return "Boss, key sahi lagti hai, " + name
+                    + " access band hai — account/model permission dekho";
         if (code == 429)
-            return "Boss, " + name + " limit khatm hai, thodi der baad";
-        if (code == 404)
-            return "Boss, " + name + " model nahi mila";
+            return "Boss, key sahi hai, " + name + " limit khatm hai, thodi der baad";
+        if (code == 404 || b.contains("model_not_found")
+                || b.contains("model not found"))
+            return "Boss, key sahi hai, " + name + " model nahi mila";
+        if (code == 400)
+            return "Boss, key sahi lagti hai, " + name
+                    + " request/model nahi chala (400)";
         if (code < 0)
             return "Boss, net nahi mila — key save hai";
-        return "Boss, " + name + " nahi chala (" + code + ")";
+        return "Boss, " + name + " nahi chala (" + code + "), key galat nahi boli";
     }
 
     /** JSON string escape (request body haath se, bina library). */

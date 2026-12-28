@@ -178,18 +178,14 @@ final class GeminiAudioMic {
                         android.media.audiofx.NoiseSuppressor.create(sid);
                 if (ns != null) ns.setEnabled(true);
             }
-            if (android.media.audiofx.AcousticEchoCanceler.isAvailable()) {
-                android.media.audiofx.AcousticEchoCanceler aec =
-                        android.media.audiofx.AcousticEchoCanceler.create(sid);
-                if (aec != null) aec.setEnabled(true);
-            }
+            // AEC nahi: halki awaaz ke shabd kaat deta tha (v7.30).
         } catch (Throwable ignored) {}
         recorder = ar;
         ByteArrayOutputStream pcm = new ByteArrayOutputStream();
         // Bolne se pehle ka 300 ms bhi rakho — pehla shabd na kate.
         java.util.ArrayDeque<byte[]> preRoll = new java.util.ArrayDeque<>();
         short[] buf = new short[800]; // 50 ms
-        double gain = 1.6;
+        double gain = 1.2;
         // v6.2: noise 220 se shuru tha to pehli threshold 660 ho
         // jati thi — halki awaaz "bola hi nahi" ban jati thi aur
         // fallback bhi nahi chalta tha. Ab neeche se shuru, jaldi
@@ -225,7 +221,11 @@ final class GeminiAudioMic {
                 // Halki awaaz bhi speech hai: pehle 420/3x tha,
                 // aam-dheere bolne par pakadta hi nahi tha.
                 boolean loud = rms > Math.max(200, noise * 2.6);
-                if (loud) {
+                // Bolna shuru ho jaye to halke shabd bhi bolna
+                // hi hain — beech me kaat kar aadha command nahi.
+                boolean softSpeech = speech
+                        && rms > Math.max(115, noise * 1.65);
+                if (loud || softSpeech) {
                     speech = true;
                     speechMs += frameMs;
                     silenceMs = 0;
@@ -236,9 +236,11 @@ final class GeminiAudioMic {
                 if (rms > 90) {
                     // Phone ka AGC bhi chalta hai; dohra tez gain
                     // awaaz phad deta tha. Halka, dheere badlo.
-                    double want = Math.max(0.6,
-                            Math.min(4.0, 3800.0 / rms));
-                    gain += (want - gain) * 0.2;
+                    // v7.28: AGC ke upar tez gain awaaz phad
+                    // deta tha, shabd galat bante the. Halka gain.
+                    double want = Math.max(0.7,
+                            Math.min(2.0, 2600.0 / rms));
+                    gain += (want - gain) * 0.12;
                 }
                 byte[] frame = new byte[n * 2];
                 for (int i = 0; i < n; i++) {
@@ -252,7 +254,7 @@ final class GeminiAudioMic {
                 }
                 if (!speech) {
                     preRoll.addLast(frame);
-                    while (preRoll.size() > 6) preRoll.pollFirst();
+                    while (preRoll.size() > 14) preRoll.pollFirst(); // 700ms pehla shabd
                 } else {
                     while (!preRoll.isEmpty()) {
                         byte[] p = preRoll.pollFirst();
@@ -270,9 +272,9 @@ final class GeminiAudioMic {
                 }
                 // Chhota jawab ("haan", "nahi") 300 ms se kam hota
                 // hai — purani shart par woh 15 second atka rehta tha.
-                if (speech && speechMs >= 100 && silenceMs >= 550) break;
+                if (speech && speechMs >= 100 && silenceMs >= (speechMs < 700 ? 1000 : 1800)) break; // poori baat, aadha nahi
                 if (!speech && totalMs >= 7000) break;
-                if (totalMs >= 15000) break;
+                if (totalMs >= 30000) break; // lambi command
             }
         } catch (Throwable ignored) {
         } finally {
@@ -327,21 +329,25 @@ final class GeminiAudioMic {
         return VoiceFix.isPlaceholder(text);
     }
 
+    private static String todayKey() {
+        return new java.text.SimpleDateFormat("yyyyMMdd",
+                java.util.Locale.US).format(new java.util.Date());
+    }
     private static String[] models(Context app) {
-        String[] all = {"gemini-3.5-flash-lite", "gemini-3.1-flash-lite",
-                "gemini-2.5-flash-lite", "gemini-2.5-flash"};
-        String good = "";
+        // v7.30 sunna sabse pehle: bada flash model hamesha
+        // pehle. Purana "jo chala wahi pehle" lite ko pehle
+        // le aata tha aur wahi galat type karta tha. Flash ki
+        // roz-limit lage to us din lite pehle, kal phir flash.
+        String[] all = {"gemini-2.5-flash", "gemini-3.5-flash-lite",
+                "gemini-3.1-flash-lite", "gemini-2.5-flash-lite"};
         try {
             SharedPreferences p = app.getSharedPreferences(
                     "shri", Context.MODE_PRIVATE);
-            good = p.getString("gemini_model_ok", "");
+            if (todayKey().equals(p.getString(
+                    "gemini_flash_limit_day", "")))
+                return new String[]{all[1], all[2], all[3], all[0]};
         } catch (Throwable ignored) {}
-        if (good == null || good.isEmpty() || good.equals(all[0]))
-            return all;
-        List<String> out = new ArrayList<>();
-        out.add(good);
-        for (String m : all) if (!m.equals(good)) out.add(m);
-        return out.toArray(new String[0]);
+        return all;
     }
 
     private static String transcribe(Context app, int gen, String apiKey,
@@ -356,6 +362,17 @@ final class GeminiAudioMic {
                 + "Telegram) sahi pehchano. Halki, tez ya ajeeb awaaz ho "
                 + "tab bhi asal shabd pakdo. Apni taraf se koi shabd, "
                 + "jawab ya explanation mat jodo. Sirf transcript do. "
+                + "Aam command shabd sahi pehchano: search karo, "
+                + "profile, id, follow, reel, story, Modi ji, BJP, "
+                + "Instagram. 'search' ko kharch/rohini jaisa kabhi "
+                + "mat likho. Naam, @handle, number aur app naam "
+                + "bilkul exact rakho, apne se badlo mat. Context me "
+                + "screen par dikhe naam diye hon to awaaz unse "
+                + "milti ho wahi naam likho. "
+                + "Aadhi baat kategi nahi — poora jumla suno. "
+                + "'haan', 'nahi', 'band karo', 'scroll karte raho' "
+                + "jaise chhote shabd bhi exact likho. Devanagari "
+                + "bole to Devanagari, Hinglish bole to Hinglish. "
                 + "Agar kuch samajh hi na aaye to sirf [UNCLEAR] likho."
                 + (contextHint == null || contextHint.trim().isEmpty()
                         ? "" : "\nContext (matlab samajhne ke liye, "
@@ -382,7 +399,7 @@ final class GeminiAudioMic {
                         .put("contents", new JSONArray().put(
                                 new JSONObject().put("parts", parts)))
                         .put("generationConfig", new JSONObject()
-                                .put("maxOutputTokens", 160)
+                                .put("maxOutputTokens", 320)
                                 .put("temperature", 0));
                 c = (HttpURLConnection) new URL(
                         "https://generativelanguage.googleapis.com/v1beta/models/"
@@ -410,12 +427,13 @@ final class GeminiAudioMic {
                         try {
                             app.getSharedPreferences("shri",
                                     Context.MODE_PRIVATE).edit()
-                                    .putString("gemini_model_ok", model)
+                                    .putString("gemini_audio_model_ok", model)
                                     .remove("gemini_key_bad")
                                     .putBoolean("gemini_key_ok", true)
                                     .apply();
                         } catch (Throwable ignored) {}
                         String clean = text.trim()
+                                .replaceAll("(?i)^(transcript|text|suna)\\s*:\\s*", "")
                                 .replaceAll("^[\"'“”]+|[\"'“”]+$", "")
                                 .replaceAll("[*_`#]+", "").trim();
                         return isPlaceholder(clean) ? "[UNCLEAR]" : clean;
@@ -429,6 +447,14 @@ final class GeminiAudioMic {
                                 .putBoolean("gemini_key_ok", false).apply();
                     } catch (Throwable ignored) {}
                     return null;
+                }
+                if (code == 429 && model.equals("gemini-2.5-flash")) {
+                    try {
+                        app.getSharedPreferences("shri",
+                                Context.MODE_PRIVATE).edit()
+                                .putString("gemini_flash_limit_day",
+                                        todayKey()).apply();
+                    } catch (Throwable ignored) {}
                 }
                 // 429 = is model ki limit khatm; 400 = model audio na
                 // le — agla model try karo, user atka na rahe.

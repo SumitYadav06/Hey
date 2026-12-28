@@ -189,7 +189,7 @@ public final class CommandParser {
             // v7.0: offline song + owner wale shabd
             {"ऑफलाइन","offline"},{"ऑफ़लाइन","offline"},
             {"डाउनलोड","download"},{"डाउनलोडेड","downloaded"},
-            {"ओनर","owner"},{"मालिक","malik"},{"किसने","kisne"},
+            {"बीजेपी","bjp"},{"खर्च","kharch"},{"बी जे पी","bjp"},{"भाजपा","bjp"},{"सर्च","search"},{"सर्च करो","search karo"},{"ओनर","owner"},{"मालिक","malik"},{"किसने","kisne"},
             {"बनाया","banaya"},{"बनाई","banayi"},{"यादव","yadav"},
             {"क्रिएटर","creator"},{"डेवलपर","developer"},{"बॉस","boss"},
             // v7.5: screen wale kaam — unfollow/like/reel/comment/
@@ -1564,6 +1564,15 @@ public final class CommandParser {
         //      diya tha. Meri/mera/apni profile = khud ki profile,
         //      naam/search kabhi nahi. Sirf "open karo profile"
         //      bhi apni hi profile hai.
+        // Owner ID seedha (v7.28): mana/galat handle kabhi nahi.
+        if (has(s, "owner ki id", "malik ki id", "sumit yadav ki id",
+                "sumit ki id", "unki id do", "unki id bhejo",
+                "owner ka instagram", "sumit yadav ka instagram")
+                && !has(s, "message", "call"))
+            return r("OWNER_ID",
+                    "https://www.instagram.com/sumyadav477");
+        if (s.equals("profile"))
+            return r("INSTAGRAM_PROFILE", "__own__", "own", "");
         if (hasWord(s, "profile")
                 && !has(s, "owner", "malik", "sumit yadav")
                 && (hasWord(s, "meri", "mera", "mere", "apni",
@@ -1613,7 +1622,8 @@ public final class CommandParser {
         // ho gaya. Naam/search kabhi nahi, apni reel story me.
         if (hasWord(s, "story")
                 && has(s, "lagao", "dalo", "laga do", "dal do",
-                        "share karo", "add karo")
+                        "lagana", "dalna", "share karo", "share karna",
+                        "add karo", "lagani", "dalni")
                 && (hasWord(s, "reel", "reels", "meri", "mera",
                             "apni")
                     || s.matches("(meri )?(reel )?story "
@@ -2281,6 +2291,21 @@ public final class CommandParser {
         if (s.equals("back") || has(s, "back karo", "peeche jao", "wapas jao", "back jao")) return r("BACK");
         if (has(s, "home jao", "home screen", "home par jao") || s.equals("home")) return r("HOME");
         if (has(s, "recent apps", "recent kholo", "recent dikhao")) return r("RECENTS");
+        // v7.27 lambi command: reel khatm ho to scroll karte
+        // raho ghanton tak, "band karo" par hi ruke.
+        if ((has(s, "scroll band", "scroll roko", "scroll rok do",
+                        "auto scroll band", "lagatar scroll band"))
+                )
+            return r("STOP_CONTEXT");
+        if (!has(s, "band karo", "roko", "rok do")
+                && ((hasWord(s, "reel", "reels", "shorts", "video")
+                        && has(s, "khatm", "khatam", "ghanton",
+                                "lagatar", "karte raho", "karte rehna",
+                                "scroll karte", "auto scroll"))
+                    || has(s, "scroll karte raho", "lagatar scroll",
+                            "auto scroll", "scroll karte rehna",
+                            "ghanton scroll", "ghante scroll")))
+            return r("LONG_SCROLL");
         // "scroll karke X dabao" sirf scroll nahi hai — woh
         // screen agent ka kaam hai (neeche wala hissa), isliye
         // tap/kholo wala jumla yahan mat roko (v7.11).
@@ -2289,6 +2314,28 @@ public final class CommandParser {
                 "scroll karo", "scroll kar do"))
                 && !has(s, "dabao", "tap", "click", "chuno", "select"))
             return r("SCROLL", has(s, "upar") ? "up" : "down");
+        // v7.27 basic A-to-Z kaam: highlight/story check, saved,
+        // archive, followers, bio, dp — list me na ho tab bhi
+        // screen dekhkar browser-jaisa agent karega, search nahi.
+        if (hasWord(s, "highlight", "highlights", "archive",
+                        "saved", "followers", "following", "bio",
+                        "draft", "drafts")
+                && has(s, "check", "dekho", "kholo", "dikhao",
+                        "lagao", "banao", "badlo", "change", "karo",
+                        "kar do", "batao", "kitne", "kaun"))
+            return r("SCREEN_AGENT", raw.trim());
+        if (has(s, "kisne dekha", "kisne dekhi", "story viewers",
+                        "profile photo", "dp badlo", "dp lagao",
+                        "close friend", "close friends",
+                        "account private", "account public",
+                        "comment band", "comment on", "tag karo",
+                        "mention karo", "pin karo", "unpin",
+                        "hide karo", "unhide", "mute karo",
+                        "block karo", "unblock", "report karo",
+                        "download karo", "link copy", "qr code",
+                        "dark mode on", "notification band",
+                        "notification on"))
+            return r("SCREEN_AGENT", raw.trim());
         // ---- khuli app ke andar ka kaam (v5.7 context): jo app
         //      khula hai, aage ka command usi ke andar ka hai.
         // "search wala kholo/dabao" = usi app ka search kholo.
@@ -3528,6 +3575,21 @@ public final class CommandParser {
                 return r("TELEGRAM_OPEN", name, "channel", "");
             return null;
         }
+        // "bjp ke id kharch kar" (v7.28 screenshot): kharch =
+        // search galat suna gaya. ID/profile ke saath ho tabhi.
+        if ((hasWord(s, "id", "profile") || has(s, "ki id", "ke id"))
+                && has(s, "kharch kar", "kharch karo", "kharch")) {
+            String nm = knownProfileName(s);
+            if (nm.isEmpty()) nm = extractProfileName(
+                    s.replace("kharch", "search"), "instagram");
+            if (validInnerName(nm))
+                return r("INSTAGRAM_PROFILE", nm, "", "");
+        }
+        // "isme modi ji ..." bina app-naam ke bhi profile search.
+        if ((s.startsWith("isme ") || s.startsWith("usme "))
+                && !knownProfileName(s).isEmpty()
+                && !has(s, "message", "call", "gana", "song", "video"))
+            return r("INSTAGRAM_PROFILE", knownProfileName(s), "", "");
         // Instagram profile: "instagram par sumit ki profile kholo",
         // "instagram open karo aur sumit ki profile kholo"
         // v6.3 screenshot: "instagram karo aur usme modi ki id search
@@ -3769,6 +3831,22 @@ public final class CommandParser {
         return n;
     }
 
+    /** Mashhoor naam jumle me ho to wahi (v7.28): galat suna
+     *  aakhri shabd naam ko bigaad na de. */
+    public static String knownProfileName(String s) {
+        if (s == null) return "";
+        String n = normalize(s);
+        if (hasWord(n, "modi", "modiji") || n.contains("narendra modi"))
+            return "modi";
+        if (hasWord(n, "bjp")) return "bjp";
+        if (n.contains("virat kohli")) return "virat kohli";
+        if (n.contains("rohit sharma")) return "rohit sharma";
+        if (n.contains("salman khan")) return "salman khan";
+        if (n.contains("shahrukh khan")) return "shahrukh khan";
+        if (n.contains("priya")) return "";
+        return "";
+    }
+
     /** Profile ka naam chhota sahi nikalo. Pehle pakke pattern:
      *  "search karo modi ji ki id ..." -> modi;
      *  "... usme modi ki id search karo" -> modi;
@@ -3900,22 +3978,25 @@ public final class CommandParser {
      *  Adhoora (aur/ki/ko par atka) ya message-body wala jumla
      *  lamba ruko taaki jumla kate nahi. Galat tez kabhi nahi. */
     public static long partialDeliverDelayMs(String partial) {
-        if (partial == null || partial.trim().isEmpty()) return 950;
+        // v7.27: aadhi baat par command kabhi nahi. Poori baat
+        // suno, rukne par bhi thoda intezaar — aage bol sakta hai.
+        if (partial == null || partial.trim().isEmpty()) return 1800;
         String s = stripWake(normalize(partial));
-        if (s.isEmpty()) return 950;
+        if (s.isEmpty()) return 1800;
+        if (s.matches("haan|ha|yes|nahi|na|no|ok|okay")) return 800;
         String last = s.substring(s.lastIndexOf(' ') + 1);
         if (last.matches("aur|phir|ki|ko|ka|ke|par|mein|me|se|bhi|to|"
                 + "wala|wali|liye|baad|karke|kar|open|search|follow|"
                 + "subscribe|message|chat|profile|id|channel"))
-            return 1100; // jumla abhi adhoora hai
+            return 2200; // jumla abhi adhoora hai
         String a = parse(partial).action;
         if (a.equals("UNKNOWN") || a.equals("CHAT")
                 || a.equals("GREETING") || a.equals("WHATSAPP_MESSAGE")
                 || a.equals("SMS_TO") || a.equals("APP_MESSAGE")
                 || a.equals("TYPE_TEXT") || a.equals("NOTE_ADD")
                 || a.endsWith("_ASK"))
-            return 950;
-        return 550;
+            return 1800;
+        return 1500;
     }
 
     public static Result earlyAppOpen(String partial) {

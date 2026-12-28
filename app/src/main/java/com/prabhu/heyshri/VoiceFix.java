@@ -42,6 +42,8 @@ public final class VoiceFix {
             "siri", "shri", "boss", "namaste", "dhanyavaad",
             "samay", "tarikh", "khabar", "joke", "shayari",
             "hospital", "number", "profile", "chat", "sms",
+            "modi", "bjp", "id", "follow", "unfollow", "reel",
+            "like", "story", "highlight", "owner", "sumit",
     };
 
     /** Devanagari galat-sune roop jo parser map me nahi hain. */
@@ -61,6 +63,8 @@ public final class VoiceFix {
                 {"चैनल", "channel"}, {"गाना", "gana"}, {"गाने", "gana"},
                 {"खोलो", "kholo"}, {"चलाओ", "chalao"}, {"भेजो", "bhejo"},
                 {"पापा", "papa"}, {"मम्मी", "mummy"},
+                {"बीजेपी", "bjp"}, {"सर्च", "search"},
+                {"आईडी", "id"}, {"प्रोफाइल", "profile"},
         };
         for (String[] x : p) DEV_FIX.put(x[0], x[1]);
     }
@@ -113,7 +117,8 @@ public final class VoiceFix {
                     "dost", "khud", "kisi", "koi", "naam", "follow",
                     // v7.11: "incognito mood" me mood = mode hai,
                     // sudhaar use kisi aur shabd me na badle.
-                    "mood", "mode", "incognito"));
+                    "mood", "mode", "incognito", "search", "profile",
+                    "modi", "bjp", "instagram", "follow", "reel"));
 
     private static String fixWord(String w) {
         if (PROTECTED.contains(w)) return w;

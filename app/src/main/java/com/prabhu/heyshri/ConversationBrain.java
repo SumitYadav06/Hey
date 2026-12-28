@@ -34,6 +34,9 @@ public final class ConversationBrain {
             "Unse Instagram par message karke hi baat kar lijiye.";
     public static final String OWNER_PROFILE_URL =
             "https://www.instagram.com/sumyadav477";
+    public static final String OWNER_ID_REPLY =
+            "Boss, Sumit Yadav ki Instagram ID: "
+            + "https://www.instagram.com/sumyadav477";
 
     private String pending = "";        // SONG/CALL/MSG_WHO/MSG_BODY/ALARM/TIMER/SEARCH/MAPS/CONFIRM
     private String pendingWho = "";
@@ -607,6 +610,29 @@ public final class ConversationBrain {
                 && s.matches("[a-z]{3,20}")
                 && CommandParser.parse(raw).action.equals("UNKNOWN"))
             return r("WHATSAPP_CHAT", s, "", "");
+
+        // ---- owner ID/profile (v7.28 screenshot): "profile",
+        //      "id do", "id bhejo" par dimag mana karke galat
+        //      @sumityadav bana raha tha. Pakki ID seedha do. ----
+        {
+            boolean idAsk = s.matches("(id|profile)( do| bhejo| bhej do| batao| dikhao)?")
+                    || has(s, "id do", "id bhejo", "id bhej do",
+                            "id batao", "profile do", "profile bhejo",
+                            "unki id", "uski id", "owner ki id",
+                            "sumit yadav ki id", "sumit ki id");
+            Turn lastT = lastTurn();
+            String prev = lastT == null ? ""
+                    : (lastT.user + " " + lastT.reply + " "
+                            + lastT.action).toLowerCase(Locale.ROOT);
+            boolean ownerCtx = prev.contains("sumit") || prev.contains("owner")
+                    || prev.contains("profile") || prev.contains("id do")
+                    || prev.contains("instagram");
+            if (idAsk && (ownerCtx || has(s, "owner", "sumit", "unki", "uski")
+                    || s.matches("id( do| bhejo| bhej do| batao| dikhao)")))
+                return r("OWNER_ID", OWNER_PROFILE_URL, "", OWNER_ID_REPLY);
+            if (s.equals("profile") && !ownerCtx)
+                return r("INSTAGRAM_PROFILE", "__own__", "own", "");
+        }
 
         // ---- garbled suna (v6.0 screenshot): "बॉश कुरूप उपनगरों",
         //      "का नाम" par Google search garbage kabhi nahi —
@@ -1403,6 +1429,18 @@ public final class ConversationBrain {
                 + "(chalao|kholo|khol do|dabao|play karo)$"))
             return r("FIRST_ITEM",
                     has(s, "chalao", "play") ? "play" : "open", pkg, label);
+        // "isme modi ji ..." (v7.28 screenshot): Instagram khula
+        // hai, naam bola hai, aakhri shabd galat suna gaya —
+        // "sahi suna nahi" ki jagah wahi profile search karo.
+        if ((low.equals("instagram") || low.equals("facebook"))
+                && (s.startsWith("isme ") || s.startsWith("usme ")
+                    || s.startsWith("ab isme ") || s.startsWith("ab usme "))) {
+            String nm = CommandParser.knownProfileName(s);
+            if (!nm.isEmpty())
+                return r(low.equals("facebook")
+                        ? "FACEBOOK_PROFILE" : "INSTAGRAM_PROFILE",
+                        nm, "", "");
+        }
         // "kesariya search karo" — app ka naam na bola ho to khuli
         // app ke andar hi search hai, Google par kabhi nahi.
         if (has(s, "search", "dhundho", "khojo")

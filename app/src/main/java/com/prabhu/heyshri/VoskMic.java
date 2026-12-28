@@ -439,7 +439,7 @@ final class VoskMic {
                     UI.post(() -> listener.onError("mic error"));
                 }
                 public void onTimeout() { deliver(lastPartial); }
-            }, 14000, listener, listener::onLevel); // timeout ms me: 14s
+            }, 30000, listener, listener::onLevel); // lambi baat 30s
         }, why -> {
             if (gen == sessionGen) listener.onError("model download fail: " + why);
         });
@@ -625,6 +625,7 @@ final class VoskMic {
         long deadline = timeoutMs > 0
                 ? System.currentTimeMillis() + timeoutMs : 0;
         String lastPartial = "";
+        String heardSoFar = "";
         long lastPartialAt = 0, lastLevelAt = 0;
         boolean timedOut = false;
         // v6.7 battery: wake mode me khamoshi par recognizer band.
@@ -712,11 +713,26 @@ final class VoskMic {
                 boolean endpoint = rec.acceptWaveForm(buf, n);
                 if (endpoint) {
                     String res = rec.getResult();
-                    if (gen == sessionGen && jsonText(res, "text")
-                            .length() > 0) {
-                        UI.post(() -> { if (gen == sessionGen)
-                            rl.onResult(res); });
-                        if (timeoutMs > 0) break; // command mil gaya
+                    String txt = jsonText(res, "text");
+                    if (gen == sessionGen && txt.length() > 0) {
+                        if (timeoutMs > 0) {
+                            // v7.27: aadhi baat par command nahi.
+                            // Endpoint ko partial bana kar bhejo,
+                            // sunna jaari — aage bole to jumla
+                            // judta rahega, lambi khamoshi par hi
+                            // upar wala deliver chalega.
+                            String joined = (heardSoFar + " " + txt)
+                                    .trim();
+                            heardSoFar = joined;
+                            String part = "{\"partial\":\""
+                                    + joined.replace("\\", "")
+                                            .replace("\"", "") + "\"}";
+                            UI.post(() -> { if (gen == sessionGen)
+                                rl.onPartialResult(part); });
+                        } else {
+                            UI.post(() -> { if (gen == sessionGen)
+                                rl.onResult(res); });
+                        }
                     }
                     lastPartial = "";
                 } else if (nowMs - lastPartialAt > 80) {
@@ -725,8 +741,18 @@ final class VoskMic {
                     String p = jsonText(part, "partial");
                     if (!p.isEmpty() && !p.equals(lastPartial)) {
                         lastPartial = p;
-                        UI.post(() -> { if (gen == sessionGen)
-                            rl.onPartialResult(part); });
+                        if (timeoutMs > 0 && !heardSoFar.isEmpty()) {
+                            // Pehle wala hissa + naya hissa jodo.
+                            String joined = (heardSoFar + " " + p).trim();
+                            String jp = "{\"partial\":\""
+                                    + joined.replace("\\", "")
+                                            .replace("\"", "") + "\"}";
+                            UI.post(() -> { if (gen == sessionGen)
+                                rl.onPartialResult(jp); });
+                        } else {
+                            UI.post(() -> { if (gen == sessionGen)
+                                rl.onPartialResult(part); });
+                        }
                     }
                 }
             }

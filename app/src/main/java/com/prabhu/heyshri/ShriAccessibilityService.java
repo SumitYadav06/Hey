@@ -578,67 +578,254 @@ public class ShriAccessibilityService extends AccessibilityService {
         return Math.min(score, 85);
     }
 
-    /** Screen ke tap/likhne wale hisse, number ke saath —
-     *  dimag (Gemini) inhi me se chunega, andha tap nahi. */
+    // Browser-jaisa snapshot (v7.30): screen ke tap/likhne/
+    // scroll/text hisse number + jagah (@x,y percent) ke saath.
+    // Row ke andar ka naam, bina-naam icon button, hint aur
+    // on/chuna/band state bhi — dimag screen dekhkar sochega,
+    // andha tap kabhi nahi.
+    private static final class Snap {
+        AccessibilityNodeInfo node; String kind; String label;
+        int cx, cy;
+    }
+    private String nodeOwnLabel(AccessibilityNodeInfo n) {
+        String lab = "";
+        for (String part : labelParts(n))
+            if (part.length() > lab.length()) lab = part;
+        if (lab.isEmpty()) {
+            try {
+                CharSequence h = n.getHintText();
+                if (h != null) lab = h.toString().trim()
+                        .toLowerCase(Locale.US);
+            } catch (Throwable ignored) {}
+        }
+        return lab.replaceAll("\\s+", " ").trim();
+    }
+    private String childLabel(AccessibilityNodeInfo n, Bag bag) {
+        // Clickable row ka naam aksar andar ke text me hota hai.
+        java.util.LinkedHashSet<String> parts =
+                new java.util.LinkedHashSet<>();
+        ArrayDeque<AccessibilityNodeInfo> q = new ArrayDeque<>();
+        ArrayDeque<Integer> depths = new ArrayDeque<>();
+        q.add(n); depths.add(0);
+        int seen = 0;
+        while (!q.isEmpty() && seen++ < 60 && parts.size() < 3) {
+            AccessibilityNodeInfo cur = q.poll();
+            int depth = depths.poll();
+            if (cur != n && usable(cur)) {
+                String lab = nodeOwnLabel(cur);
+                if (lab.length() >= 2 && lab.length() <= 80)
+                    parts.add(lab);
+            }
+            if (depth >= 4) continue;
+            for (int i = 0; i < cur.getChildCount(); i++) {
+                AccessibilityNodeInfo child = null;
+                try { child = cur.getChild(i); }
+                catch (Throwable ignored) {}
+                if (child != null) {
+                    bag.add(child); q.add(child);
+                    depths.add(depth + 1);
+                }
+            }
+        }
+        return String.join(" · ", parts);
+    }
+    private String viewIdLabel(AccessibilityNodeInfo n) {
+        try {
+            String id = n.getViewIdResourceName();
+            if (id == null) return "";
+            int slash = id.lastIndexOf('/');
+            if (slash >= 0) id = id.substring(slash + 1);
+            id = id.replace('_', ' ').trim().toLowerCase(Locale.US);
+            if (id.matches(".*\\b(container|root|layout|content|"
+                    + "view|group|holder|parent|main)\\b.*")
+                    && id.split(" ").length <= 2)
+                return "";
+            return id.length() >= 3 ? id : "";
+        } catch (Throwable t) { return ""; }
+    }
+    private java.util.List<Snap> snapshot(Bag bag) {
+        java.util.List<Snap> actionable = new ArrayList<>();
+        java.util.List<Snap> texts = new ArrayList<>();
+        AccessibilityNodeInfo root = bag.add(getRootInActiveWindow());
+        if (root == null) return actionable;
+        int sw = Math.max(1,
+                getResources().getDisplayMetrics().widthPixels);
+        int sh = Math.max(1,
+                getResources().getDisplayMetrics().heightPixels);
+        java.util.LinkedHashSet<String> seen =
+                new java.util.LinkedHashSet<>();
+        Rect r = new Rect();
+        for (AccessibilityNodeInfo n : bfs(root, bag, false, false)) {
+            if (!usable(n)) continue;
+            boolean act = n.isEditable() || n.isClickable()
+                    || n.isScrollable();
+            String lab = nodeOwnLabel(n);
+            if (lab.isEmpty() && act) lab = childLabel(n, bag);
+            if (lab.isEmpty() && act) lab = viewIdLabel(n);
+            if (lab.isEmpty() && act) {
+                String cls = n.getClassName() == null ? ""
+                        : n.getClassName().toString();
+                lab = n.isEditable() ? "bina-naam likhne wala box"
+                        : cls.toLowerCase(Locale.US).contains("image")
+                            ? "bina-naam icon button"
+                            : "bina-naam button";
+            }
+            if (lab.isEmpty()) continue;
+            if (lab.length() > 140) lab = lab.substring(0, 140).trim();
+            String kind = n.isEditable() ? "likho"
+                    : n.isClickable() ? "tap"
+                    : n.isScrollable() ? "scroll" : "text";
+            if (kind.equals("text") && lab.length() < 3) continue;
+            n.getBoundsInScreen(r);
+            if (r.width() <= 0 || r.height() <= 0) continue;
+            int cx = Math.max(0, Math.min(100,
+                    Math.round(r.centerX() * 100f / sw)));
+            int cy = Math.max(0, Math.min(100,
+                    Math.round(r.centerY() * 100f / sh)));
+            String state = (n.isChecked() ? " [on]" : "")
+                    + (n.isSelected() ? " [chuna]" : "")
+                    + (n.isFocused() ? " [focus]" : "")
+                    + (!n.isEnabled() ? " [band]" : "");
+            // Ek hi naam ke kai button (Follow wale) sab rahenge,
+            // jagah alag hai to pehchan alag hai.
+            if (!seen.add(kind + "|" + lab + "|" + cx / 4
+                    + "|" + cy / 4)) continue;
+            Snap sn = new Snap();
+            sn.node = n; sn.kind = kind; sn.label = lab + state;
+            sn.cx = cx; sn.cy = cy;
+            if (act) actionable.add(sn); else texts.add(sn);
+        }
+        java.util.Comparator<Snap> byPos = (a, b) ->
+                a.cy != b.cy ? a.cy - b.cy : a.cx - b.cx;
+        actionable.sort(byPos);
+        texts.sort(byPos);
+        java.util.List<Snap> out = new ArrayList<>();
+        out.addAll(actionable.subList(0,
+                Math.min(80, actionable.size())));
+        out.addAll(texts.subList(0, Math.min(35, texts.size())));
+        out.sort(byPos);
+        if (out.size() > 110) out = new ArrayList<>(out.subList(0, 110));
+        return out;
+    }
+
     public java.util.List<String> screenElements() {
         java.util.List<String> out = new ArrayList<>();
         Bag bag = new Bag();
         try {
-            AccessibilityNodeInfo root = bag.add(getRootInActiveWindow());
-            if (root == null) return out;
-            java.util.LinkedHashSet<String> seen =
-                    new java.util.LinkedHashSet<>();
-            for (AccessibilityNodeInfo n : bfs(root, bag, false, false)) {
-                if (!usable(n)) continue;
-                if (!n.isClickable() && !n.isEditable()) continue;
-                String lab = "";
-                for (String part : labelParts(n))
-                    if (part.length() > lab.length()) lab = part;
-                if (lab.isEmpty() || lab.length() > 90) continue;
-                String kind = n.isEditable() ? "likho" : "tap";
-                String key = kind + "|" + lab;
-                if (!seen.add(key)) continue;
-                out.add((out.size() + 1) + ". [" + kind + "] " + lab);
-                if (out.size() >= 70) break;
-            }
+            for (Snap sn : snapshot(bag))
+                out.add((out.size() + 1) + ". [" + sn.kind + " @"
+                        + sn.cx + "," + sn.cy + "] " + sn.label);
         } catch (Throwable ignored) {
         } finally { bag.recycleAll(); }
         return out;
     }
 
-    /** screenElements() ke number wala hissa tap karo. Screen
-     *  badal gayi ho to number galat ho sakta hai — isliye
-     *  label bhi milao, na mile to tap mat karo. */
+    /** Snapshot ke number wala hissa tap karo. Screen badal
+     *  gayi ho to naam+jagah se wahi hissa dhundho; na mile
+     *  ya shak ho to tap mat karo. */
     public boolean tapElementByIndex(int index, String expectLabel,
                                      String goal) {
+        return tapElementByIndex(index, expectLabel, goal, -1, -1);
+    }
+    public boolean tapElementByIndex(int index, String expectLabel,
+                                     String goal, int expectX,
+                                     int expectY) {
         if (index < 1) return false;
         Bag bag = new Bag();
         try {
-            AccessibilityNodeInfo root = bag.add(getRootInActiveWindow());
-            if (root == null) return false;
-            java.util.LinkedHashSet<String> seen =
-                    new java.util.LinkedHashSet<>();
-            int count = 0;
-            for (AccessibilityNodeInfo n : bfs(root, bag, false, false)) {
-                if (!usable(n)) continue;
-                if (!n.isClickable() && !n.isEditable()) continue;
-                String lab = "";
-                for (String part : labelParts(n))
-                    if (part.length() > lab.length()) lab = part;
-                if (lab.isEmpty() || lab.length() > 90) continue;
-                String kind = n.isEditable() ? "likho" : "tap";
-                if (!seen.add(kind + "|" + lab)) continue;
-                count++;
-                if (count != index) continue;
-                if (expectLabel != null && !expectLabel.isEmpty()
-                        && fuzzyScore(expectLabel, lab) < 50)
-                    return false;
-                if (isDangerousLabel(lab, goal)) return false;
-                return clickSelfOrParent(n, bag) || tapNode(n);
+            java.util.List<Snap> snaps = snapshot(bag);
+            if (snaps.isEmpty()) return false;
+            Snap chosen = null;
+            if (index <= snaps.size()) {
+                Snap sn = snaps.get(index - 1);
+                String lab = sn.label.replaceAll(
+                        " \\[(on|chuna|focus|band)]", "");
+                if (expectLabel == null || expectLabel.isEmpty()
+                        || fuzzyScore(expectLabel, lab) >= 70)
+                    chosen = sn;
             }
-            return false;
+            if (chosen == null && expectLabel != null
+                    && !expectLabel.isEmpty()) {
+                int bestScore = -1;
+                for (int i = 0; i < snaps.size(); i++) {
+                    Snap sn = snaps.get(i);
+                    if (sn.kind.equals("text")) continue;
+                    String lab = sn.label.replaceAll(
+                            " \\[(on|chuna|focus|band)]", "");
+                    int score = fuzzyScore(expectLabel, lab);
+                    if (score < 70) continue;
+                    if (expectX >= 0 && expectY >= 0)
+                        score -= (Math.abs(sn.cx - expectX)
+                                + Math.abs(sn.cy - expectY)) / 4;
+                    score -= Math.abs(i + 1 - index) / 8;
+                    if (score > bestScore) {
+                        bestScore = score; chosen = sn;
+                    }
+                }
+            }
+            if (chosen == null) return false;
+            String lab = chosen.label.replaceAll(
+                    " \\[(on|chuna|focus|band)]", "");
+            if (isDangerousLabel(lab, goal)) return false;
+            if (chosen.kind.equals("likho")) {
+                try { chosen.node.performAction(
+                        AccessibilityNodeInfo.ACTION_FOCUS); }
+                catch (Throwable ignored) {}
+            }
+            return clickSelfOrParent(chosen.node, bag)
+                    || tapNode(chosen.node);
         } catch (Throwable t) { return false; }
         finally { bag.recycleAll(); }
+    }
+
+    // ---------- v7.27 lambi scroll command ----------
+    // "Reel khatm ho to scroll karte raho ghanton tak" —
+    // screen dekhte raho, wahi reel der tak atki dikhe to
+    // agli par scroll, band bolne par hi ruke (max 6 ghante).
+    private static volatile boolean longScrollOn = false;
+    private static android.os.Handler longScrollHandler;
+    private static Runnable longScrollTick;
+    public static boolean longScrollRunning() { return longScrollOn; }
+    public boolean startLongScroll() {
+        stopLongScroll();
+        longScrollOn = true;
+        final long startedAt = System.currentTimeMillis();
+        final String[] lastSig = {""};
+        final long[] sameSince = {System.currentTimeMillis()};
+        if (longScrollHandler == null)
+            longScrollHandler = new android.os.Handler(
+                    android.os.Looper.getMainLooper());
+        longScrollTick = new Runnable() {
+            @Override public void run() {
+                if (!longScrollOn) return;
+                if (System.currentTimeMillis() - startedAt
+                        > 6L * 3600_000L) { stopLongScroll(); return; }
+                try {
+                    String sig = currentPackage() + "|"
+                            + screenElements().toString().hashCode();
+                    long now = System.currentTimeMillis();
+                    if (!sig.equals(lastSig[0])) {
+                        lastSig[0] = sig; sameSince[0] = now;
+                    } else if (now - sameSince[0] > 12000) {
+                        // Reel khatm/atki — agli par scroll.
+                        swipe(true);
+                        sameSince[0] = now;
+                        lastSig[0] = "";
+                    }
+                } catch (Throwable ignored) {}
+                if (longScrollOn)
+                    longScrollHandler.postDelayed(this, 2000);
+            }
+        };
+        longScrollHandler.postDelayed(longScrollTick, 2000);
+        return true;
+    }
+    public static void stopLongScroll() {
+        longScrollOn = false;
+        try {
+            if (longScrollHandler != null && longScrollTick != null)
+                longScrollHandler.removeCallbacks(longScrollTick);
+        } catch (Throwable ignored) {}
     }
 
     /** Naam se fuzzy tap: exact na mile to sabse milta-julta

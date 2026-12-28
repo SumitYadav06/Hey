@@ -80,6 +80,8 @@ public class OverlayService extends Service {
     private LinearLayout box;
     private OrbView orb;
     private TextView statusPill;
+    private android.view.View statusDot;
+    private int expandedShiftX = 0, expandedShiftY = 0;
     private EdgeGlowView edgeGlow;
     private WindowManager.LayoutParams lp;
     private int idleSize;
@@ -209,23 +211,7 @@ public class OverlayService extends Service {
         if (box != null && !expanded)
             box.setVisibility(hidden ? View.GONE : View.VISIBLE);
         if (ACTION_CALL_ROBOT.equals(action)) {
-            // Call par robot khud ON: chhupa ho tab bhi dikhega.
-            hidden = false;
-            getSharedPreferences("shri", MODE_PRIVATE).edit()
-                    .putBoolean("overlay_hidden", false).apply();
-            if (box != null) box.setVisibility(View.VISIBLE);
-            if (orb != null) orb.setState(1);
-            boolean ringing = intent.getBooleanExtra("ringing", false);
-            setStatus(ringing ? "Call aa rahi hai Boss 📞"
-                    : "Call par hoon Boss 📞");
-            showEdgeGlow();
-            ui.postDelayed(() -> {
-                hideEdgeGlow();
-                if (!expanded) {
-                    setStatus("");
-                    if (orb != null) orb.setState(0);
-                }
-            }, 6000);
+            // v7.28: call par robot khud ON nahi hoga.
             return START_STICKY;
         }
         if (ACTION_ORB_LISTEN.equals(action)) {
@@ -265,17 +251,29 @@ public class OverlayService extends Service {
         statusPill.setTextColor(Color.WHITE);
         statusPill.setTextSize(13);
         statusPill.setGravity(Gravity.CENTER);
-        statusPill.setPadding(dp(12), dp(6), dp(12), dp(6));
+        statusPill.setSingleLine(true);
+        statusPill.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        statusPill.setPadding(dp(14), dp(7), dp(14), dp(7));
         GradientDrawable pill = new GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
-                new int[]{Color.argb(225, 32, 22, 78), Color.argb(225, 10, 34, 84)});
-        pill.setCornerRadius(dp(22));
-        pill.setStroke(1, Color.argb(170, 150, 190, 255));
+                new int[]{Color.argb(235, 18, 20, 58),
+                        Color.argb(235, 8, 28, 70)});
+        pill.setCornerRadius(dp(24));
+        pill.setStroke(Math.max(1, dp(1)), Color.argb(220, 0, 215, 255));
         statusPill.setBackground(pill);
         statusPill.setVisibility(View.GONE);
         box.addView(statusPill, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT));
+                dp(202), LinearLayout.LayoutParams.WRAP_CONTENT));
+        statusDot = new android.view.View(this);
+        GradientDrawable dotBg = new GradientDrawable();
+        dotBg.setShape(GradientDrawable.OVAL);
+        dotBg.setColor(Color.rgb(0, 215, 255));
+        statusDot.setBackground(dotBg);
+        statusDot.setVisibility(View.GONE);
+        LinearLayout.LayoutParams dotLp =
+                new LinearLayout.LayoutParams(dp(8), dp(8));
+        dotLp.topMargin = dp(3);
+        box.addView(statusDot, dotLp);
 
         orb = new OrbView(this);
         idleSize = dp(76);
@@ -324,18 +322,22 @@ public class OverlayService extends Service {
                         {
                             clampToScreen();
                             getSharedPreferences("shri", MODE_PRIVATE).edit()
-                                    .putInt("overlay_x", lp.x)
-                                    .putInt("overlay_y", lp.y).apply();
+                                    .putInt("overlay_x",
+                                            lp.x + expandedShiftX)
+                                    .putInt("overlay_y",
+                                            lp.y + expandedShiftY).apply();
                             try { wm.updateViewLayout(box, lp); }
                             catch (Exception ignored) {}
                         }
-                        if (orbBusy && !expanded) {
-                            // Wake-command aane wala hai (posted) —
-                            // tap se dusra session mat kholo.
+                        if (orbBusy && !expanded && listening) {
+                            // Wake-command chal raha hai — popup/glow dikhao.
+                            expand("Boliye Boss...");
                         } else if (still && held >= 600 && !expanded) {
                             // Lamba dabao: screen padhkar batao, wahi par.
                             execute("screen par kya hai");
                         } else if (still && held < 600) {
+                            // Tap karte hi wahi popup + kinare glow ON.
+                            if (!listening) expand("Boliye Boss...");
                             if (listening && GeminiAudioMic.finishNow("orb"))
                                 setStatus("Samajh rahi hoon Boss… 🧠");
                             else if (listening) cancelListening("Band kar diya Boss");
@@ -418,10 +420,14 @@ public class OverlayService extends Service {
         } catch (Throwable ignored) {}
     }
 
-    /** v7.26: jahan tap kiya robot wahi chalu hoga — beech
-     *  me nahi aayega. Upar chhota popup "Boliye Boss". */
+    /** Robot par tap: wahi jagah "Boliye Boss" popup aur
+     *  screen kinare reflection/glow turant ON (v7.29).
+     *  Popup khulne se robot apni jagah se hate nahi —
+     *  window ka shift utna hi peeche kar dete hain. */
     private void expand(String status) {
         if (box == null || lp == null) return;
+        boolean wasExpanded = expanded;
+        int oldW = box.getWidth(), oldH = box.getHeight();
         expanded = true;
         showEdgeGlow();
         box.setVisibility(View.VISIBLE);
@@ -429,22 +435,44 @@ public class OverlayService extends Service {
         if (orb != null) {
             LinearLayout.LayoutParams olp =
                     new LinearLayout.LayoutParams(dp(96), dp(96));
-            olp.topMargin = dp(4);
+            olp.topMargin = dp(2);
             orb.setLayoutParams(olp);
         }
         setStatus(status);
-        // Jagah wahi rahegi jahan robot tha.
         lp.width = WindowManager.LayoutParams.WRAP_CONTENT;
+        if (!wasExpanded && oldW > 0 && oldH > 0) {
+            box.measure(
+                    android.view.View.MeasureSpec.makeMeasureSpec(
+                            0, android.view.View.MeasureSpec.UNSPECIFIED),
+                    android.view.View.MeasureSpec.makeMeasureSpec(
+                            0, android.view.View.MeasureSpec.UNSPECIFIED));
+            int wantX = Math.max(0, (box.getMeasuredWidth() - oldW) / 2);
+            int wantY = Math.max(0, box.getMeasuredHeight() - oldH);
+            int newX = Math.max(0, lp.x - wantX);
+            int newY = Math.max(0, lp.y - wantY);
+            expandedShiftX = lp.x - newX;
+            expandedShiftY = lp.y - newY;
+            lp.x = newX; lp.y = newY;
+        }
         try { wm.updateViewLayout(box, lp); } catch (Exception ignored) {}
+        // Glow kisi wajah se na bana ho to ek baar phir try.
+        if (edgeGlow == null) showEdgeGlow();
+        else { edgeGlow.setVisibility(View.VISIBLE); edgeGlow.startGlow(); }
     }
 
     private void setStatus(String s) {
         if (statusPill == null) return;
         if (s == null || s.trim().isEmpty()) {
             statusPill.setVisibility(View.GONE);
+            if (statusDot != null) statusDot.setVisibility(View.GONE);
         } else {
-            statusPill.setText(s.trim());
+            String t = s.trim();
+            if (t.startsWith("Boliye Boss")) t = "Boliye Boss...";
+            else if (t.startsWith("Phir boliye Boss"))
+                t = "Phir boliye Boss...";
+            statusPill.setText(t);
             statusPill.setVisibility(View.VISIBLE);
+            if (statusDot != null) statusDot.setVisibility(View.VISIBLE);
         }
     }
 
@@ -453,6 +481,7 @@ public class OverlayService extends Service {
 
     private void shrink(boolean resume) {
         expanded = false;
+        expandedShiftX = 0; expandedShiftY = 0;
         hideEdgeGlow();
         orbBusy = false;
         if (box != null) box.setVisibility(hidden ? View.GONE : View.VISIBLE);
@@ -540,7 +569,18 @@ public class OverlayService extends Service {
     private void startListening() { startListening(true); }
 
     private void startListening(boolean fresh) {
-        if (listening || box == null) return;
+        if (listening) return;
+        if (box == null && !createBubble()) {
+            openMain(null, true);
+            return;
+        }
+        // Atka hua busy robot tap par khud theek ho (v7.28).
+        if (fresh && !expanded) orbBusy = false;
+        hidden = false;
+        if (box != null) box.setVisibility(View.VISIBLE);
+        // Tap/wake par popup + glow turant — mic route,
+        // wake-pause delay ka intezaar nahi (v7.29).
+        expand("Boliye Boss...");
         if (fresh) {
             googleTriedOnce = false; voskTriedOnce = false;
             geminiTriedOnce = false;
@@ -565,7 +605,7 @@ public class OverlayService extends Service {
         if (fresh && WakeListenerService.running
                 && !WakeListenerService.paused) {
             pauseWake();
-            expand("Ek second Boss…");
+            expand("Boliye Boss...");
             if (orb != null) orb.setState(1);
             final int s0 = session;
             ui.postDelayed(() -> {
@@ -731,15 +771,15 @@ public class OverlayService extends Service {
                     lastPartial = m.get(0).trim();
                     micLastCallbackAt = System.currentTimeMillis();
                     setStatus(lastPartial);
-                    maybeEarlyOpen(lastPartial, s);
+                    // v7.27: poori baat suno pehle
                 }
             }
             public void onEvent(int t, Bundle p) {}
         });
         Intent i = RecognizerFactory.recognizeIntent("hi-IN");
         i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 8);
-        i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1100L);
-        i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 800L);
+        i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 2000L);
+        i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1600L);
         i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 700L);
         SilentMic.mute(this); // sirf start-beep ke pal bhar
         try {
@@ -793,11 +833,29 @@ public class OverlayService extends Service {
         String hint = "";
         try {
             ShriAccessibilityService acc = ShriAccessibilityService.instance;
-            if (acc != null && acc.currentPackage() != null
-                    && !acc.currentPackage().isEmpty()
-                    && !acc.currentPackage().equals(getPackageName()))
-                hint = "Abhi khuli app package: " + acc.currentPackage()
-                        + " — command isi app ke andar ka ho sakta hai.";
+            if (acc != null) {
+                StringBuilder sb = new StringBuilder();
+                if (!acc.currentPackage().isEmpty()
+                        && !acc.currentPackage().equals(getPackageName()))
+                    sb.append("Abhi khuli app: ")
+                            .append(acc.currentPackage())
+                            .append(" — command isi app ke andar ka "
+                                    + "ho sakta hai. ");
+                StringBuilder labels = new StringBuilder();
+                int n = 0;
+                for (String e : acc.screenElements()) {
+                    String lab = e.replaceFirst(
+                            "^\\d+\\. \\[[^]]+] ", "").trim();
+                    if (lab.length() < 2 || lab.length() > 60) continue;
+                    if (labels.length() > 0) labels.append(", ");
+                    labels.append(lab);
+                    if (++n >= 35 || labels.length() > 850) break;
+                }
+                if (labels.length() > 0)
+                    sb.append("Screen par dikhe naam/button: ")
+                            .append(labels).append(".");
+                hint = sb.toString().trim();
+            }
         } catch (Throwable ignored) {}
         GeminiAudioMic.start(this, "orb", key, hint,
                 new GeminiAudioMic.Listener() {
@@ -870,7 +928,7 @@ public class OverlayService extends Service {
                 lastPartial = text;
                 micLastCallbackAt = System.currentTimeMillis();
                 setStatus(text);
-                maybeEarlyOpen(text, s);
+                // v7.27: poori baat suno pehle
                 armVoskWatchdog(s); // bolte raho to watchdog band na kare
                 // Final na aaye to suna partial hi command banega —
                 // animation par atka kabhi nahi rahega.
@@ -944,7 +1002,7 @@ public class OverlayService extends Service {
             if (orb != null) orb.setState(3);
             speakReply("Mic se kuch suna nahi Boss — orb dabakar paas se boliye");
         };
-        ui.postDelayed(micWatchdog, 17000);
+        ui.postDelayed(micWatchdog, 35000);
     }
 
     private void startListeningRetry(int s) {
@@ -1194,6 +1252,18 @@ public class OverlayService extends Service {
                 case "SCROLL":
                     return acc != null && acc.swipe(r.arg.equals("down"))
                             ? "Scroll kar diya Boss." : needAccess(cmd);
+                case "LONG_SCROLL":
+                    if (acc == null) return needAccess(cmd);
+                    acc.startLongScroll();
+                    return "Theek hai Boss, reel khatm hote hi "
+                            + "scroll karti rahungi. Band bolna to "
+                            + "ruk jaungi.";
+                case "STOP_CONTEXT":
+                    if (ShriAccessibilityService.longScrollRunning()) {
+                        ShriAccessibilityService.stopLongScroll();
+                        return "Band kar diya Boss ✅ Scroll ruk gaya.";
+                    }
+                    return null;
                 case "LOCK":
                     return acc != null && acc.lock()
                             ? "Phone lock kar diya Boss." : needAccess(cmd);
