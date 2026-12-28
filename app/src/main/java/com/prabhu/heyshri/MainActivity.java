@@ -20,6 +20,7 @@ import android.media.AudioFormat;
 import android.media.AudioManager;
 import android.media.AudioTrack;
 import android.media.MediaPlayer;
+import android.content.res.AssetFileDescriptor;
 import android.net.ConnectivityManager;
 import android.net.NetworkCapabilities;
 import android.net.Uri;
@@ -60,7 +61,9 @@ public class MainActivity extends Activity {
     private Runnable partialDeliver;
     private int earlyOpenedSession = -1;
     private volatile java.util.List<ResolveInfo> appCache = null;
-    private VideoView videoBg;
+    private TextureView videoBg;
+    private CirclePatternView pattern;
+    private android.view.Surface bgSurface;
     private ImageView posterBg;
     private View glowOverlay;
     private MediaPlayer bgPlayer;
@@ -290,9 +293,9 @@ public class MainActivity extends Activity {
             prefs.edit().putString("voice_method", "gemini")
                     .putBoolean("voice_method_v61", true).apply();
         }
-        // v6.9: Vosk offline hi sabse best sun raha hai — bas
-        // yahi model rakho, hamesha offline laga rahe.
-        prefs.edit().putString("voice_method", "offline").apply();
+        // v7.26: bina bade model ke sahi sunna — net ho to
+        // Gemini/Google, net na ho to Vosk offline khud.
+        prefs.edit().putString("voice_method", "gemini").apply();
         // Hindi voice model pehle se download shuru kar do, taaki mic
         // dabate hi taiyaar mile (ek hi baar, ~44 MB, phir offline).
         // Model download + RAM load dono pehle se: mic dabate hi
@@ -540,16 +543,7 @@ public class MainActivity extends Activity {
         super.onConfigurationChanged(cfg);
         // Rotation par video size taaza (CENTER_CROP hisaab dobara).
         try {
-            if (videoBg != null) {
-                android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
-                float videoAspect = 720f / 1280f;
-                int vw = dm.widthPixels, vh = dm.heightPixels;
-                if ((float) vw / vh < videoAspect) vw = Math.round(vh * videoAspect);
-                else vh = Math.round(vw / videoAspect);
-                FrameLayout.LayoutParams vlp = new FrameLayout.LayoutParams(vw, vh);
-                vlp.gravity = Gravity.CENTER;
-                videoBg.setLayoutParams(vlp);
-            }
+            if (videoBg != null) fitVideoBg();
         } catch (Throwable ignored) {}
         updateHomeCards();
     }
@@ -604,22 +598,33 @@ public class MainActivity extends Activity {
         FrameLayout root = new FrameLayout(this);
         rootView = root;
         animBg = new AnimatedBackgroundView(this);
+        animBg.setVisibility(View.GONE); // v7.23 fast: video hi bg hai
         root.addView(animBg, new FrameLayout.LayoutParams(-1, -1));
         // Live video background (anime girl loop). VideoView sabse reliable hai —
         // TextureView race par kuch phones par sirf poster dikhta tha.
-        videoBg = new VideoView(this);
-        // Surface poster/shade ke neeche, animated bg ke upar (v7.22)
-        try { videoBg.setZOrderMediaOverlay(true); }
-        catch (Throwable ignored) {}
-        // CENTER_CROP: screen se bada size, beech me rakha, kinare kat jayenge.
-        android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
-        float videoAspect = 720f / 1280f;
-        int vw = dm.widthPixels, vh = dm.heightPixels;
-        if ((float) vw / vh < videoAspect) vw = Math.round(vh * videoAspect);
-        else vh = Math.round(vw / videoAspect);
-        FrameLayout.LayoutParams vlp = new FrameLayout.LayoutParams(vw, vh);
-        vlp.gravity = Gravity.CENTER;
-        root.addView(videoBg, vlp);
+        // TextureView + MediaPlayer (v7.23): VideoView ka surface
+        // kuch phones par poster/shade ke peeche chhup jata tha —
+        // video chalta tha, dikhta nahi tha. TextureView aam view
+        // ki tarah upar rehta hai, pakka dikhega.
+        videoBg = new TextureView(this);
+        videoBg.setOpaque(true);
+        root.addView(videoBg, new FrameLayout.LayoutParams(-1, -1));
+        videoBg.setSurfaceTextureListener(new TextureView.SurfaceTextureListener() {
+            public void onSurfaceTextureAvailable(android.graphics.SurfaceTexture st, int w, int h) {
+                bgSurface = new android.view.Surface(st);
+                fitVideoBg();
+                if (resumed && !panelOpen() && liveVideoOn()) startBgVideo();
+            }
+            public void onSurfaceTextureSizeChanged(android.graphics.SurfaceTexture st, int w, int h) {
+                fitVideoBg();
+            }
+            public boolean onSurfaceTextureDestroyed(android.graphics.SurfaceTexture st) {
+                try { if (bgPlayer != null) bgPlayer.setSurface(null); } catch (Throwable ignored) {}
+                bgSurface = null;
+                return true;
+            }
+            public void onSurfaceTextureUpdated(android.graphics.SurfaceTexture st) {}
+        });
         // Poster video ke UPAR, sirf video ready hone tak; phir hat jayega.
         posterBg = new ImageView(this);
         posterBg.setImageResource(R.drawable.heyshri_poster);
@@ -666,9 +671,16 @@ public class MainActivity extends Activity {
         // v7.20 simple Home (Hey Max jaisa saaf): greeting/cards nahi,
         // badi orb + ek bubble + chat + input. Bas.
         greetingText = tv(greeting(), 24, Color.WHITE, true);
-        // live silhouette area (tap = talk) — badi jagah, yahi robot/orb hai
-        View liveSpace = new View(this);
-        liveSpace.setOnClickListener(v -> startListening());
+        // Beech me mast circle pattern (v7.23): tap = overlay
+        // robot ON + sunna shuru. Overlay robot hi hai, gol nahi.
+        FrameLayout liveSpace = new FrameLayout(this);
+        pattern = new CirclePatternView(this);
+        int psz = dp(248);
+        FrameLayout.LayoutParams plp = new FrameLayout.LayoutParams(psz, psz);
+        plp.gravity = Gravity.CENTER;
+        liveSpace.addView(pattern, plp);
+        liveSpace.setOnClickListener(v -> onPatternTap());
+        pattern.setOnClickListener(v -> onPatternTap());
         col.addView(liveSpace, new LinearLayout.LayoutParams(-1, 0, 1.1f));
         // Ek bubble: "Boliye Boss" / status yahi dikhega
         LinearLayout bubbleRow = new LinearLayout(this);
@@ -1648,14 +1660,14 @@ public class MainActivity extends Activity {
                 if (resumed && !panelOpen() && liveVideoOn()
                         && videoBg != null
                         && videoBg.getVisibility() == View.VISIBLE) {
-                    int pos = videoBg.getCurrentPosition();
-                    boolean moving = videoBg.isPlaying()
+                    int pos = bgPlayer != null ? bgPlayer.getCurrentPosition() : -1;
+                    boolean moving = bgPlayer != null && bgPlayer.isPlaying()
                             && pos != bgLastPos;
                     bgLastPos = pos;
                     if (moving) {
                         if (posterBg != null)
                             posterBg.setVisibility(View.GONE);
-                    } else if (!videoBg.isPlaying()) {
+                    } else if (bgPlayer == null || !bgPlayer.isPlaying()) {
                         // Atka hua video: dobara chalao,
                         // poster par mat chhodo (v7.22).
                         bgVideoReady = false;
@@ -1673,53 +1685,94 @@ public class MainActivity extends Activity {
         ui.postDelayed(bgWatchdog, 3000);
     }
 
+    /** Video CENTER_CROP: 720x1280 ko screen par bina kheenche
+     *  bhardo, kinare kat jayenge. */
+    private void fitVideoBg() {
+        try {
+            if (videoBg == null) return;
+            int w = videoBg.getWidth(), h = videoBg.getHeight();
+            if (w <= 0 || h <= 0) {
+                android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
+                w = dm.widthPixels; h = dm.heightPixels;
+            }
+            float va = 720f / 1280f, sa = (float) w / h;
+            float sx = 1f, sy = 1f;
+            if (sa > va) sy = sa / va; else sx = va / sa;
+            android.graphics.Matrix m = new android.graphics.Matrix();
+            m.setScale(sx, sy, w / 2f, h / 2f);
+            videoBg.setTransform(m);
+        } catch (Throwable ignored) {}
+    }
+
+    /** Beech wale pattern par tap (v7.23): overlay robot ON
+     *  karke wahi sunegi. Permission na ho to seedha wahi
+     *  setting khulegi, wapas aate hi robot khud chalu. */
+    private void onPatternTap() {
+        try {
+            if (pattern != null) pattern.tapPulse();
+            if (!Settings.canDrawOverlays(this)) {
+                toast("Boss, robot ke liye yahan Allow karo, phir wapas aao");
+                toggleOverlay();
+                return;
+            }
+            if (status != null) status.setText("Robot ON Boss, boliye 🎤");
+            startForegroundService(new Intent(this, OverlayService.class)
+                    .setAction(OverlayService.ACTION_ORB_LISTEN));
+        } catch (Throwable t) {
+            startListening();
+        }
+    }
+
     private void startBgVideo() {
         try {
             if (videoBg == null || !liveVideoOn()) return;
-            if (bgVideoReady) {
-                if (!videoBg.isPlaying()) videoBg.start();
-                if (videoBg.isPlaying())
+            if (bgVideoReady && bgPlayer != null) {
+                if (bgSurface != null) bgPlayer.setSurface(bgSurface);
+                if (!bgPlayer.isPlaying()) bgPlayer.start();
+                if (bgPlayer.isPlaying() && posterBg != null)
                     posterBg.setVisibility(View.GONE);
                 armBgWatchdog();
                 return;
             }
-            if (bgPreparing) return;   // prepare dobara shuru mat karo
+            if (bgPreparing) return;
+            if (!videoBg.isAvailable()) return; // surface aate hi chalega
             bgPreparing = true;
-            videoBg.setOnPreparedListener(mp -> {
+            releaseBgPlayerOnly();
+            MediaPlayer mp = new MediaPlayer();
+            bgPlayer = mp;
+            mp.setLooping(true);
+            mp.setVolume(0f, 0f);
+            if (bgSurface == null && videoBg.getSurfaceTexture() != null)
+                bgSurface = new android.view.Surface(videoBg.getSurfaceTexture());
+            if (bgSurface != null) mp.setSurface(bgSurface);
+            mp.setOnPreparedListener(p -> {
                 try {
-                    if (!resumed || panelOpen()) {   // background/panel me play nahi
-                        bgPlayer = mp; mp.setLooping(true); mp.setVolume(0f, 0f);
-                        bgVideoReady = true; bgPreparing = false; bgRetryCount = 0;
-                        try { videoBg.pause(); } catch (Throwable ignored) {}
-                        return;
-                    }
-                    bgPlayer = mp;
-                    mp.setLooping(true);
-                    mp.setVolume(0f, 0f);
-                    bgVideoReady = true;
-                    bgPreparing = false;
-                    bgRetryCount = 0;
-                    videoBg.start();
-                    // Video chal gaya — poster hatao.
-                    posterBg.animate().alpha(0f).setDuration(350)
+                    bgVideoReady = true; bgPreparing = false; bgRetryCount = 0;
+                    if (resumed && !panelOpen() && liveVideoOn()) p.start();
+                } catch (Throwable t) { retryBgVideo(); }
+            });
+            mp.setOnInfoListener((p, what, extra) -> {
+                // Pehla frame sach me dikha — tabhi poster hatao.
+                if (what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START
+                        && posterBg != null) {
+                    posterBg.animate().alpha(0f).setDuration(300)
                             .withEndAction(() -> {
                                 posterBg.setVisibility(View.GONE);
                                 posterBg.setAlpha(1f);
                             }).start();
-                } catch (Throwable t) { retryBgVideo(); }
+                }
+                return false;
             });
-            videoBg.setOnErrorListener((mp, what, extra) -> {
-                retryBgVideo();   // ek-do baar dobara try, crash kabhi nahi
+            mp.setOnErrorListener((p, what, extra) -> {
+                retryBgVideo();
                 return true;
             });
-            videoBg.setOnCompletionListener(mp -> {
-                try { videoBg.seekTo(0); videoBg.start(); } catch (Throwable ignored) {}
-            });
-            Uri uri = Uri.parse("android.resource://" + getPackageName()
-                    + "/" + R.raw.heyshri_live_bg);
-            videoBg.setVideoURI(uri);
-            // requestFocus NAHI — mic/input ka focus chheen leta tha.
-            if (resumed && !panelOpen()) videoBg.start();
+            AssetFileDescriptor afd = getResources()
+                    .openRawResourceFd(R.raw.heyshri_live_bg);
+            mp.setDataSource(afd.getFileDescriptor(),
+                    afd.getStartOffset(), afd.getLength());
+            afd.close();
+            mp.prepareAsync();
             armBgWatchdog();
         } catch (Throwable e) {
             retryBgVideo();
@@ -1751,7 +1804,7 @@ public class MainActivity extends Activity {
             return;
         }
         bgRetryCount++;
-        try { if (videoBg != null) videoBg.stopPlayback(); } catch (Throwable ignored) {}
+        releaseBgPlayerOnly();
         ui.postDelayed(() -> {
             try { if (resumed && !panelOpen() && liveVideoOn()) startBgVideo(); } catch (Throwable ignored) {}
         }, 700);
@@ -1759,15 +1812,20 @@ public class MainActivity extends Activity {
 
     private void pauseBgVideo() {
         try {
-            if (videoBg != null && videoBg.isPlaying()) videoBg.pause();
+            if (bgPlayer != null && bgPlayer.isPlaying()) bgPlayer.pause();
         } catch (Throwable ignored) {}
     }
 
+    private void releaseBgPlayerOnly() {
+        try {
+            if (bgPlayer != null) { bgPlayer.release(); }
+        } catch (Throwable ignored) {}
+        bgPlayer = null;
+    }
     private void releaseBgPlayer() {
         bgVideoReady = false;
         bgPreparing = false;
-        bgPlayer = null;
-        try { if (videoBg != null) videoBg.stopPlayback(); } catch (Throwable ignored) {}
+        releaseBgPlayerOnly();
     }
 
     private void setOrbState(int state, String text) {
@@ -1775,6 +1833,7 @@ public class MainActivity extends Activity {
     }
     private void setOrbStateInner(int state, String text) {
         if (orb != null) orb.setState(state);
+        if (pattern != null) pattern.setState(state);
         if (glowOverlay != null) {
             int c = state == 1 ? Color.argb(42, 0, 210, 255)
                     : state == 2 ? Color.argb(42, 255, 90, 220)
@@ -2174,32 +2233,39 @@ public class MainActivity extends Activity {
             int maxTokens, double temperature) {
         String key = providerKey(pr);
         if (key.isEmpty()) return null;
-        long remain = deadline - System.currentTimeMillis();
-        if (remain < 1500) return null;
-        try {
-            java.net.HttpURLConnection c =
-                (java.net.HttpURLConnection) new java.net.URL(pr.url)
-                        .openConnection();
-            c.setRequestMethod("POST");
-            c.setConnectTimeout((int) Math.min(5000,
-                    Math.max(1000, remain / 3)));
-            c.setReadTimeout((int) Math.min(12000,
-                    Math.max(1000, remain)));
-            c.setDoOutput(true);
-            c.setRequestProperty("Content-Type", "application/json");
-            c.setRequestProperty("Authorization", "Bearer " + key);
-            try (java.io.OutputStream os = c.getOutputStream()) {
-                os.write(BrainProviders.requestBody(pr, system, user,
-                        maxTokens, temperature).getBytes(
-                        java.nio.charset.StandardCharsets.UTF_8));
-            }
-            int code = c.getResponseCode();
-            java.io.InputStream in = code >= 200 && code < 300
-                    ? c.getInputStream() : c.getErrorStream();
-            String resp = in == null ? "" : readAll(in);
-            if (code >= 200 && code < 300)
-                return BrainProviders.parseContent(resp);
-        } catch (Throwable ignored) {}
+        // v7.25: pehla model na mile/limit ho to dusra model.
+        for (String model : pr.models) {
+            long remain = deadline - System.currentTimeMillis();
+            if (remain < 1500) return null;
+            try {
+                java.net.HttpURLConnection c =
+                    (java.net.HttpURLConnection) new java.net.URL(pr.url)
+                            .openConnection();
+                c.setRequestMethod("POST");
+                c.setConnectTimeout((int) Math.min(5000,
+                        Math.max(1000, remain / 3)));
+                c.setReadTimeout((int) Math.min(12000,
+                        Math.max(1000, remain)));
+                c.setDoOutput(true);
+                c.setRequestProperty("Content-Type", "application/json");
+                c.setRequestProperty("Authorization", "Bearer " + key);
+                try (java.io.OutputStream os = c.getOutputStream()) {
+                    os.write(BrainProviders.requestBody(pr, model,
+                            system, user, maxTokens, temperature)
+                            .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                }
+                int code = c.getResponseCode();
+                java.io.InputStream in = code >= 200 && code < 300
+                        ? c.getInputStream() : c.getErrorStream();
+                String resp = in == null ? "" : readAll(in);
+                if (code >= 200 && code < 300) {
+                    String ans = BrainProviders.parseContent(resp);
+                    if (ans != null && !ans.isEmpty()) return ans;
+                }
+                if (code != 404 && code != 429 && code < 500)
+                    return null;
+            } catch (Throwable ignored) { return null; }
+        }
         return null;
     }
     /** Gemini fail/limit ho to extra dimag ek-ek karke,
@@ -2230,26 +2296,32 @@ public class MainActivity extends Activity {
             statusView.setText("⏳ Test kar rahi hoon Boss…");
         new Thread(() -> {
             int code = -1;
-            try {
-                java.net.HttpURLConnection c =
-                    (java.net.HttpURLConnection) new java.net.URL(pr.url)
-                            .openConnection();
-                c.setRequestMethod("POST");
-                c.setConnectTimeout(6000); c.setReadTimeout(12000);
-                c.setDoOutput(true);
-                c.setRequestProperty("Content-Type", "application/json");
-                c.setRequestProperty("Authorization",
-                        "Bearer " + providerKey(pr));
-                try (java.io.OutputStream os = c.getOutputStream()) {
-                    os.write(BrainProviders.requestBody(pr,
-                        "Sirf ok bolo.", "ok", 5, 0)
-                        .getBytes(java.nio.charset.StandardCharsets.UTF_8));
-                }
-                code = c.getResponseCode();
-                java.io.InputStream in = code >= 200 && code < 300
-                        ? c.getInputStream() : c.getErrorStream();
-                if (in != null) readAll(in);
-            } catch (Throwable ignored) {}
+            // v7.25: dono model ek-ek karke test — koi bhi
+            // chal jaye to key sahi hai.
+            for (String model : pr.models) {
+                try {
+                    java.net.HttpURLConnection c =
+                        (java.net.HttpURLConnection) new java.net.URL(pr.url)
+                                .openConnection();
+                    c.setRequestMethod("POST");
+                    c.setConnectTimeout(6000); c.setReadTimeout(12000);
+                    c.setDoOutput(true);
+                    c.setRequestProperty("Content-Type", "application/json");
+                    c.setRequestProperty("Authorization",
+                            "Bearer " + providerKey(pr));
+                    try (java.io.OutputStream os = c.getOutputStream()) {
+                        os.write(BrainProviders.requestBody(pr, model,
+                            "Sirf ok bolo.", "ok", 64, 0)
+                            .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                    }
+                    code = c.getResponseCode();
+                    java.io.InputStream in = code >= 200 && code < 300
+                            ? c.getInputStream() : c.getErrorStream();
+                    if (in != null) readAll(in);
+                } catch (Throwable ignored) { code = -1; }
+                if (code >= 200 && code < 300) break;
+                if (code != 404 && code != 429 && code < 500) break;
+            }
             final int fc = code;
             ui.post(() -> {
                 String m = BrainProviders.keyResult(fc, pr.name);
@@ -4898,34 +4970,6 @@ public class MainActivity extends Activity {
                 ui.postDelayed(cPending[0], 700);
             }
         });
-        LinearLayout cRow = new LinearLayout(this);
-        cRow.setPadding(0, dp(8), 0, dp(4));
-        cRow.addView(smallBtn("💾 Save + test", v -> {
-            String k = cleanGeminiKey(
-                    cartesiaKeyInput.getText().toString());
-            if (k.isEmpty()) {
-                toast("Pehle Cartesia key paste karo Boss");
-                return;
-            }
-            saveCartesiaKey(k, cst);
-        }));
-        cRow.addView(smallBtn("🌐 cartesia.ai", v -> {
-            try { startActivity(new Intent(Intent.ACTION_VIEW,
-                    Uri.parse("https://play.cartesia.ai/keys"))); }
-            catch (Exception e) { toast("Browser me play.cartesia.ai/keys kholo Boss"); }
-        }));
-        col.addView(cRow);
-        col.addView(greenBtn("🗑 Cartesia key delete karo", v -> {
-            SharedPreferences.Editor ed = prefs.edit().remove("cartesia_api_key")
-                    .remove("cartesia_key_bad");
-            if (voiceMode().equals("cartesia")) { ed.putString("voice_mode", "offline"); stopGemini(); }
-            ed.apply();
-            toast("Cartesia key delete ho gayi Boss");
-            if (cartesiaKeyInput != null) cartesiaKeyInput.setText("");
-            refreshSettingsPreserving();
-        }));
-
-
         // 5) Permissions
         TextView pt = tv("🔐 Permissions", 16, Color.WHITE, true);
         pt.setPadding(0, dp(10), 0, dp(10));
@@ -5107,21 +5151,6 @@ public class MainActivity extends Activity {
                                 : geminiKey().isEmpty()
                                     ? "Dimag ON hai Boss — key daalo to chalega"
                                     : "Gemini dimag ON Boss"); });
-        adv.addView(greenBtn("🗑 Gemini key delete karo", v -> {
-            SharedPreferences.Editor ed = prefs.edit().remove("gemini_api_key")
-                    .remove("gemini_key_bad").remove("gemini_tts_key_bad")
-                    .putBoolean("gemini_key_ok", false);
-            if (voiceMode().equals("gemini")) { ed.putString("voice_mode", "offline"); stopGemini(); }
-            ed.apply();
-            toast("Key delete ho gayi Boss");
-            if (geminiKeyInput != null) {
-                suppressGeminiWatcher = true;
-                geminiKeyInput.setText("");
-                suppressGeminiWatcher = false;
-            }
-            refreshSettingsPreserving();
-        }));
-
         LinearLayout vRow = new LinearLayout(this);
         vRow.setPadding(0, dp(6), 0, dp(4));
         vRow.addView(smallBtn("🔊 Hindi awaaz chuno", v -> {
@@ -11789,6 +11818,7 @@ public class MainActivity extends Activity {
         try { if (currentDialog != null) currentDialog.dismiss(); } catch (Throwable ignored) {}
         currentDialog = null;
         try { releaseTrackOnly(); } catch (Throwable ignored) {}
+        try { releaseBgPlayer(); } catch (Throwable ignored) {}
         geminiSeq++;
         try { releaseBgPlayer(); } catch (Throwable ignored) {}
         try { if (tts != null) { tts.stop(); tts.shutdown(); } } catch (Throwable ignored) {}

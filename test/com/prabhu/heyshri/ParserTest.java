@@ -1530,18 +1530,18 @@ public class ParserTest {
             // v5.8 voice route: Best = Google pehle (net ho to),
             // net na ho/Google na mile = Vosk offline fallback.
             Object[][] routeCases = {
-                {"best", true, true, true, "vosk"},
+                {"best", true, true, true, "google"},
                 {"best", true, true, false, "google"},
                 {"best", false, true, true, "vosk"},
                 {"best", true, false, true, "vosk"},
                 {"best", false, false, false, "vosk"},
-                {null, true, true, true, "vosk"},
-                {"google", true, true, true, "vosk"},
-                {"offline", true, true, true, "vosk"},
+                {null, true, true, true, "google"},
+                {"google", true, true, true, "google"},
+                {"offline", true, true, true, "google"},
                 {"offline", false, true, true, "vosk"},
                 {"offline", true, true, false, "google"},
                 {"offline", false, false, false, "vosk"},
-                {"app", true, true, true, "vosk"},
+                {"app", true, true, true, "google"},
             };
             for (Object[] c : routeCases) {
                 String got = VoiceRoute.decide((String) c[0],
@@ -1643,14 +1643,14 @@ public class ParserTest {
             // v6.0 route: Gemini dimag pehle (key+net), phir Google,
             // phir Vosk. Key/net na ho to Google/Vosk.
             Object[][] gr = {
-                {"gemini", true, true, true, true, "vosk"},
-                {"gemini", true, true, true, false, "vosk"},
+                {"gemini", true, true, true, true, "gemini"},
+                {"gemini", true, true, true, false, "google"},
                 {"gemini", false, true, true, true, "vosk"},
                 {"gemini", true, false, true, false, "vosk"},
-                {"gemini", true, false, true, true, "vosk"},
-                {"best", true, true, true, true, "vosk"},
-                {"offline", true, true, true, true, "vosk"},
-                {null, true, true, true, true, "vosk"},
+                {"gemini", true, false, true, true, "gemini"},
+                {"best", true, true, true, true, "gemini"},
+                {"offline", true, true, true, true, "gemini"},
+                {null, true, true, true, true, "gemini"},
             };
             for (Object[] c : gr) {
                 String got = VoiceRoute.decide((String) c[0],
@@ -1885,8 +1885,10 @@ public class ParserTest {
             checkWake("aaj mausam achha hai doston ke saath baat ho rahi hai",null);
             // Vosk hi sunega, screen par model naam nahi
             if (VoiceRoute.decide("gemini",true,true,true,true)
-                        .equals(VoiceRoute.VOSK)
+                        .equals(VoiceRoute.GEMINI)
                     && VoiceRoute.decide("best",true,true,true,false)
+                        .equals(VoiceRoute.GOOGLE)
+                    && VoiceRoute.decide("best",false,true,true,false)
                         .equals(VoiceRoute.VOSK)
                     && VoiceRoute.label(VoiceRoute.VOSK).isEmpty()) {
                 pass++; System.out.println("PASS  [voice] Vosk hi sunega");
@@ -3153,7 +3155,10 @@ public class ParserTest {
                 && BrainProviders.parseContent("{\"error\":1}") == null
                 && BrainProviders.requestBody(BrainProviders.ALL[0],
                     "sys \"x\"", "user", 10, 0.2)
-                    .contains("llama-3.3-70b-versatile")) {
+                    .contains("openai/gpt-oss-120b")
+                && BrainProviders.ALL[0].models.length == 2
+                && BrainProviders.ALL[0].models[1]
+                    .equals("openai/gpt-oss-20b")) {
             pass++; System.out.println("PASS  brain providers");
         } else { fail++; System.out.println("FAIL  brain providers"); }
         // v7.18 "ab isme ye karo" context: khuli screen me hi

@@ -37,12 +37,12 @@ final class VoiceRoute {
     static String decide(String method, boolean online,
                          boolean googleAvailable, boolean voskReady,
                          boolean geminiReady) {
-        // Vosk taiyaar ho to hamesha wahi sunega (v6.9).
-        if (voskReady) return VOSK;
-        // Model download ho raha ho tab tak mic atke nahi:
-        // Google/Gemini peeche se fallback.
-        if (online && googleAvailable) return GOOGLE;
+        // v7.26: chhota Vosk galat sunta tha, bada 1.5 GB model
+        // nahi chahiye. Net ho to sabse sahi sunna pehle:
+        // Gemini audio (key ho to), phir Google Hindi.
+        // Net na ho tabhi Vosk offline. Wake shabd Vosk se hi.
         if (online && geminiReady) return GEMINI;
+        if (online && googleAvailable) return GOOGLE;
         return VOSK;
     }
 

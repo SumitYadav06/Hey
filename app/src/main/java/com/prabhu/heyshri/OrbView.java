@@ -30,6 +30,7 @@ public class OrbView extends View {
     private final Path path = new Path();
     private final float[][] cur = new float[3][3];
     private boolean curInit = false;
+    private float awake = 0f; // 0 soya, 1 jaaga — smooth badlega
 
     private static final int[][] PAL = {
         {Color.rgb(205,165,255), Color.rgb(150,70,255), Color.rgb(70,90,255)},
@@ -100,16 +101,17 @@ public class OrbView extends View {
         float u = Math.min(w, h) / 100f;      // 100x100 wala hisaab
         float cx = w / 2f;
         // Bolte/sunte halka sa upar-neeche, idle bilkul shaant
-        float bob = state == 0 ? 0f
-                : (float) Math.sin(t * 2.4) * 1.6f * u
-                        - smooth * 2.2f * u;
+        awake += ((state == 0 ? 0.22f : 1f) - awake) * 0.06f; // idle bhi animated, poora stop nahi
+        float bob = (float) Math.sin(t * (0.9 + awake * 1.5))
+                * (0.7f + awake * 0.9f) * u - smooth * 2.2f * u;
         float top = h / 2f - 50f * u + bob;
 
         // peeche naram roshni (gol orb nahi, sirf halki chamak)
         p.setStyle(Paint.Style.FILL);
         RadialGradient glow = new RadialGradient(cx, top + 46f * u,
                 52f * u,
-                new int[]{Color.argb(70 + (int) (smooth * 70),
+                new int[]{Color.argb(45 + (int) (awake * 55 + smooth * 70
+                        + awake * 25 * Math.sin(t * 3.0)),
                         Color.red(pal[1]), Color.green(pal[1]),
                         Color.blue(pal[1])),
                         Color.argb(0, Color.red(pal[1]),
@@ -126,8 +128,8 @@ public class OrbView extends View {
         cv.drawOval(tmp, p);
 
         // ---- baahen (shareer ke peeche) ----
-        float armSwing = state == 2
-                ? (float) Math.sin(t * 6.0) * 7f * u : 0f;
+        float armSwing = awake * (float) Math.sin(t * 6.0)
+                * (state == 2 ? 7f : 3.5f) * u;
         p.setStrokeCap(Paint.Cap.ROUND);
         p.setStyle(Paint.Style.STROKE);
         p.setStrokeWidth(8f * u);
@@ -141,6 +143,27 @@ public class OrbView extends View {
         p.setColor(pal[0]);
         cv.drawCircle(cx - 34f * u, top + 85f * u + armSwing, 5f * u, p);
         cv.drawCircle(cx + 34f * u, top + 85f * u - armSwing, 5f * u, p);
+
+        // ---- pair (v7.26) ----
+        float legSwing = awake * (float) Math.sin(t * 6.0)
+                * (state == 2 ? 4f : 2f) * u;
+        p.setStrokeCap(Paint.Cap.ROUND);
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(7f * u);
+        p.setColor(pal[2]);
+        cv.drawLine(cx - 10f * u, top + 92f * u,
+                cx - 12f * u, top + 99f * u + legSwing, p);
+        cv.drawLine(cx + 10f * u, top + 92f * u,
+                cx + 12f * u, top + 99f * u - legSwing, p);
+        // joote
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(pal[0]);
+        tmp.set(cx - 19f * u, top + 97f * u + legSwing,
+                cx - 5f * u, top + 102f * u + legSwing);
+        cv.drawRoundRect(tmp, 3f * u, 3f * u, p);
+        tmp.set(cx + 5f * u, top + 97f * u - legSwing,
+                cx + 19f * u, top + 102f * u - legSwing);
+        cv.drawRoundRect(tmp, 3f * u, 3f * u, p);
 
         // ---- shareer ----
         LinearGradient bodyG = new LinearGradient(cx, top + 66f * u,
@@ -163,8 +186,7 @@ public class OrbView extends View {
         p.setStyle(Paint.Style.STROKE);
         p.setStrokeWidth(3.4f * u);
         p.setColor(pal[0]);
-        float sway = state == 0 ? 0f
-                : (float) Math.sin(t * 3.2) * 3f * u;
+        float sway = awake * (float) Math.sin(t * 3.2) * 3f * u;
         cv.drawLine(cx, top + 16f * u, cx + sway, top + 6f * u, p);
         p.setStyle(Paint.Style.FILL);
         float tip = (5.2f + smooth * 2.4f) * u;
@@ -217,13 +239,15 @@ public class OrbView extends View {
         // ---- aankhein ----
         // Palak: har ~3.4 second me ek chhoti jhapak
         float blinkPhase = t % 3.4f;
-        float eyeOpen = blinkPhase > 3.22f ? 0.12f : 1f;
-        float eyeH = (state == 1 ? 11f : 9.5f) * u * eyeOpen
+        float blink = blinkPhase > 3.22f
+                ? Math.max(0.1f, 1f - (blinkPhase - 3.22f) * 9f) : 1f;
+        float eyeOpen = awake * blink; // soya = aankhein band
+        float eyeH = Math.max(1.2f * u, (state == 1 ? 11f : 9.5f) * u * eyeOpen)
                 * (1f + smooth * 0.15f);
         float eyeW = 6.4f * u;
         float eyeY = top + 36f * u;
-        float look = state == 3
-                ? (float) Math.sin(t * 1.7) * 3.2f * u : 0f;
+        float look = awake * (float) Math.sin(t * (state == 3 ? 1.7 : 0.8))
+                * (state == 3 ? 3.2f : 1.6f) * u;
         for (int side = -1; side <= 1; side += 2) {
             float ex = cx + side * 11.5f * u + look;
             // chamak
@@ -285,10 +309,35 @@ public class OrbView extends View {
             cv.drawPath(path, p);
         }
 
+        // jaaga ho to rang-birange taare chaaron or ghoomte
+        if (awake > 0.05f) {
+            for (int i = 0; i < 6; i++) {
+                double a = t * 1.6 + i * Math.PI / 3.0;
+                float sx = cx + (float) Math.cos(a) * 44f * u;
+                float sy = top + 46f * u + (float) Math.sin(a) * 40f * u;
+                float sr = (1.6f + (float) Math.sin(t * 4 + i) * 0.7f) * u;
+                p.setStyle(Paint.Style.FILL);
+                p.setColor(pal[i % 3]);
+                p.setAlpha((int) (awake * 200));
+                cv.drawCircle(sx, sy, Math.max(0.8f * u, sr), p);
+            }
+            p.setAlpha(255);
+        }
+        // soya ho to Zzz upar uthta
+        if (awake < 0.6f) {
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(Color.argb((int) ((0.6f - awake) * 320),
+                    200, 190, 255));
+            for (int i = 0; i < 3; i++) {
+                float ph = (t * 0.35f + i / 3f) % 1f;
+                p.setTextSize((7f + i * 3f) * u);
+                cv.drawText("Z", cx + 30f * u + ph * 8f * u,
+                        top + 22f * u - ph * 18f * u, p);
+            }
+        }
         if (!isShown()) return;
         if (state == 0) {
-            // Idle shaant: sirf palak ke liye dheere redraw
-            postInvalidateDelayed(420);
+            postInvalidateDelayed(50); // ek jagah animated rahe
         } else {
             postInvalidateOnAnimation();
         }

@@ -8,10 +8,15 @@ final class BrainProviders {
 
     static final class Provider {
         final String id, name, url, model, prefKey, keyUrl;
+        final String[] models;
         Provider(String id, String name, String url, String model,
-                 String keyUrl) {
+                 String keyUrl, String... moreModels) {
             this.id = id; this.name = name; this.url = url;
             this.model = model; this.keyUrl = keyUrl;
+            this.models = new String[moreModels.length + 1];
+            this.models[0] = model;
+            System.arraycopy(moreModels, 0, this.models, 1,
+                    moreModels.length);
             this.prefKey = id + "_api_key";
         }
     }
@@ -19,8 +24,11 @@ final class BrainProviders {
     static final Provider[] ALL = {
         new Provider("groq", "Groq",
             "https://api.groq.com/openai/v1/chat/completions",
-            "llama-3.3-70b-versatile",
-            "https://console.groq.com/keys"),
+            // v7.25: llama-3.3-70b free plan se band (16 Aug 2026),
+            // isiliye "model nahi mila" aata tha. Naya sahi model:
+            "openai/gpt-oss-120b",
+            "https://console.groq.com/keys",
+            "openai/gpt-oss-20b"),
     };
 
     /** Groq key gsk_ se shuru hoti hai (v7.19). */
@@ -66,7 +74,17 @@ final class BrainProviders {
 
     static String requestBody(Provider p, String system, String user,
                               int maxTokens, double temperature) {
-        return "{\"model\":\"" + esc(p.model) + "\",\"messages\":["
+        return requestBody(p, p.model, system, user,
+                maxTokens, temperature);
+    }
+
+    static String requestBody(Provider p, String model, String system,
+                              String user, int maxTokens,
+                              double temperature) {
+        return "{\"model\":\"" + esc(model)
+            // gpt-oss sochne me token khata hai — kam socho,
+            // jawab jaldi aur pura aaye.
+            + "\",\"reasoning_effort\":\"low\",\"messages\":["
             + "{\"role\":\"system\",\"content\":\"" + esc(system)
             + "\"},{\"role\":\"user\",\"content\":\"" + esc(user)
             + "\"}],\"max_tokens\":" + maxTokens

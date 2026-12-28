@@ -15,15 +15,9 @@ import android.view.View;
 public class EdgeGlowView extends View {
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private float angle = 0f;
+    private float fade = 0f; // smooth on/off, jhatka nahi
     private boolean running = false;
-    private final Runnable tick = new Runnable() {
-        @Override public void run() {
-            if (!running) return;
-            angle = (angle + 2.2f) % 360f;
-            invalidate();
-            postDelayed(this, 33);
-        }
-    };
+    private long lastNs = 0;
 
     public EdgeGlowView(Context c) {
         super(c);
@@ -32,15 +26,14 @@ public class EdgeGlowView extends View {
     }
 
     public void startGlow() {
-        if (running) return;
         running = true;
-        removeCallbacks(tick);
-        post(tick);
+        lastNs = System.nanoTime();
+        postInvalidateOnAnimation();
     }
 
     public void stopGlow() {
         running = false;
-        removeCallbacks(tick);
+        postInvalidateOnAnimation(); // fade hokar band hoga
     }
 
     @Override protected void onDetachedFromWindow() {
@@ -52,10 +45,20 @@ public class EdgeGlowView extends View {
         super.onDraw(canvas);
         int w = getWidth(), h = getHeight();
         if (w < 40 || h < 40) return;
+        long now = System.nanoTime();
+        float dt = lastNs == 0 ? 0.016f
+                : Math.min(0.05f, (now - lastNs) / 1e9f);
+        lastNs = now;
+        angle = (angle + dt * 45f) % 360f;
+        fade += ((running ? 1f : 0f) - fade) * Math.min(1f, dt * (running ? 4f : 1.2f)); // band dheere, lamba glow
+        if (fade < 0.01f && !running) return;
         float d = getResources().getDisplayMetrics().density;
         // Bahar naram chauda glow, andar saaf patli rekha.
-        drawEdge(canvas, w, h, 14f * d, 70);
-        drawEdge(canvas, w, h, 4f * d, 210);
+        float pulse = 0.85f + 0.15f * (float) Math.sin(angle * Math.PI / 90f);
+        drawEdge(canvas, w, h, 34f * d, (int) (55 * fade * pulse));
+        drawEdge(canvas, w, h, 18f * d, (int) (110 * fade * pulse));
+        drawEdge(canvas, w, h, 6f * d, (int) (235 * fade));
+        if (isShown()) postInvalidateOnAnimation();
     }
 
     private void drawEdge(Canvas canvas, int w, int h,

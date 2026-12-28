@@ -263,9 +263,9 @@ public class OverlayService extends Service {
 
         statusPill = new TextView(this);
         statusPill.setTextColor(Color.WHITE);
-        statusPill.setTextSize(15);
+        statusPill.setTextSize(13);
         statusPill.setGravity(Gravity.CENTER);
-        statusPill.setPadding(dp(16), dp(10), dp(16), dp(10));
+        statusPill.setPadding(dp(12), dp(6), dp(12), dp(6));
         GradientDrawable pill = new GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
                 new int[]{Color.argb(225, 32, 22, 78), Color.argb(225, 10, 34, 84)});
@@ -308,7 +308,6 @@ public class OverlayService extends Service {
                         downTime = System.currentTimeMillis();
                         return true;
                     case MotionEvent.ACTION_MOVE:
-                        if (expanded) return true; // sunte time drag nahi
                         lp.x = startX - (int) (e.getRawX() - downX);
                         lp.y = startY + (int) (e.getRawY() - downY);
                         clampToScreen();
@@ -322,7 +321,7 @@ public class OverlayService extends Service {
                         boolean still = Math.abs(e.getRawX() - downX) < slop
                                 && Math.abs(e.getRawY() - downY) < slop;
                         long held = System.currentTimeMillis() - downTime;
-                        if (!expanded) {
+                        {
                             clampToScreen();
                             getSharedPreferences("shri", MODE_PRIVATE).edit()
                                     .putInt("overlay_x", lp.x)
@@ -419,24 +418,23 @@ public class OverlayService extends Service {
         } catch (Throwable ignored) {}
     }
 
-    /** Orb bada karke neeche beech me — Siri jaisa. */
+    /** v7.26: jahan tap kiya robot wahi chalu hoga — beech
+     *  me nahi aayega. Upar chhota popup "Boliye Boss". */
     private void expand(String status) {
         if (box == null || lp == null) return;
         expanded = true;
         showEdgeGlow();
-        box.setVisibility(View.VISIBLE); // session me dikhega, hide ho tab bhi
+        box.setVisibility(View.VISIBLE);
         orbBusy = true;
         if (orb != null) {
             LinearLayout.LayoutParams olp =
-                    new LinearLayout.LayoutParams(dp(132), dp(132));
-            olp.topMargin = dp(6);
+                    new LinearLayout.LayoutParams(dp(96), dp(96));
+            olp.topMargin = dp(4);
             orb.setLayoutParams(olp);
         }
         setStatus(status);
-        lp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
-        lp.x = 0;
-        lp.y = dp(64);
-        lp.width = dp(320);
+        // Jagah wahi rahegi jahan robot tha.
+        lp.width = WindowManager.LayoutParams.WRAP_CONTENT;
         try { wm.updateViewLayout(box, lp); } catch (Exception ignored) {}
     }
 
