@@ -45,6 +45,8 @@ import org.json.JSONObject;
 
 public class MainActivity extends Activity {
     private LinearLayout chatBox, permList, voiceList;
+    private LinearLayout replyBar;
+    private TextView replyBarText;
     private int permChainIdx = -1; // v7.1 ek-ke-baad-ek dialog
     private ScrollView scroll;
     private EditText input;
@@ -66,6 +68,7 @@ public class MainActivity extends Activity {
     private boolean bgVideoReady = false;
     private boolean bgPreparing = false;
     private int bgRetryCount = 0;
+    private int bgLastPos = -1;
     private long bgLastFailAt = 0;
     private boolean bgRetryResetScheduled = false;
     private TextView status, pitchLabel, rateLabel, voiceStatus, geminiStatus;
@@ -112,8 +115,16 @@ public class MainActivity extends Activity {
      *  jawab, contact, subscribe/send click) naye turn ke baad nahi chalenge. */
     private volatile int turnGen = 0;
     private boolean inMultiChain = false;
+    /** Screen kaam ek baar me ek hi (v7.21): naya screen kaam
+     *  shuru ho to purana polling chup-chaap band — ulta
+     *  "nahi ho paya" message kabhi nahi aayega. */
+    private int screenStepGen = 0;
+    private Runnable pendingChainDone;
+    private boolean chainDeferred = false;
     private Switch brainToggleSwitch;
     private Runnable pendingFuzzyAction;
+    private String screenRiskConfirmedGoal = "";
+    private long screenRiskConfirmedAt = 0;
     private String pendingFuzzyLabel = "";
     private long pendingFuzzyAt = 0;
     private int speakerPrevMode = -1;
@@ -597,6 +608,9 @@ public class MainActivity extends Activity {
         // Live video background (anime girl loop). VideoView sabse reliable hai —
         // TextureView race par kuch phones par sirf poster dikhta tha.
         videoBg = new VideoView(this);
+        // Surface poster/shade ke neeche, animated bg ke upar (v7.22)
+        try { videoBg.setZOrderMediaOverlay(true); }
+        catch (Throwable ignored) {}
         // CENTER_CROP: screen se bada size, beech me rakha, kinare kat jayenge.
         android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
         float videoAspect = 720f / 1280f;
@@ -623,6 +637,7 @@ public class MainActivity extends Activity {
         root.addView(glowOverlay, new FrameLayout.LayoutParams(-1, -1));
         // Purani canvas silhouette — video OFF/fail ho to fallback
         orb = new ShriLiveView(this);
+        orb.setVisibility(View.GONE);   // canvas ladki band (v7.21)
         root.addView(orb, new FrameLayout.LayoutParams(-1, -1));
         orb.setContentDescription("Bolne ke liye dabaiye");
 
@@ -648,30 +663,25 @@ public class MainActivity extends Activity {
         header.addView(gear);
         col.addView(header);
 
-        // greeting + energy card
-        LinearLayout greetRow = new LinearLayout(this);
-        greetRow.setGravity(Gravity.TOP);
-        greetRow.setPadding(0, dp(14), 0, 0);
-        LinearLayout greetCol = new LinearLayout(this);
-        greetCol.setOrientation(LinearLayout.VERTICAL);
+        // v7.20 simple Home (Hey Max jaisa saaf): greeting/cards nahi,
+        // badi orb + ek bubble + chat + input. Bas.
         greetingText = tv(greeting(), 24, Color.WHITE, true);
-        greetingText.setSingleLine(true);
-        greetingText.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        greetingText.setAutoSizeTextTypeUniformWithConfiguration(16, 24, 1,
-                android.util.TypedValue.COMPLEX_UNIT_SP);
-        greetCol.addView(greetingText);
-        status = tv("Ready hoon Boss…", 15, Color.rgb(90, 230, 255), true);
-        status.setSingleLine(true);
-        status.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        status.setPadding(0, dp(4), 0, 0);
-        greetCol.addView(status);
-        greetRow.addView(greetCol, new LinearLayout.LayoutParams(0, -2, 1f));
-        col.addView(greetRow);
-
-        // live silhouette area (tap = talk)
+        // live silhouette area (tap = talk) — badi jagah, yahi robot/orb hai
         View liveSpace = new View(this);
         liveSpace.setOnClickListener(v -> startListening());
-        col.addView(liveSpace, new LinearLayout.LayoutParams(-1, 0, 0.55f));
+        col.addView(liveSpace, new LinearLayout.LayoutParams(-1, 0, 1.1f));
+        // Ek bubble: "Boliye Boss" / status yahi dikhega
+        LinearLayout bubbleRow = new LinearLayout(this);
+        bubbleRow.setGravity(Gravity.CENTER);
+        status = tv("Boliye Boss 🎤", 16, Color.WHITE, true);
+        status.setSingleLine(true);
+        status.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        status.setGravity(Gravity.CENTER);
+        status.setPadding(dp(22), dp(12), dp(22), dp(12));
+        status.setBackground(glass(Color.argb(150, 70, 40, 170), Color.argb(150, 15, 60, 150), 30, Color.argb(180, 190, 150, 255)));
+        status.setOnClickListener(v -> startListening());
+        bubbleRow.addView(status, new LinearLayout.LayoutParams(-2, -2));
+        col.addView(bubbleRow);
 
         // 3 glass cards: Mausam | Aaj | Mood — har card sirf 2 line:
         // chhota title + ek main line. Faltu text nahi, kuch kata nahi.
@@ -719,7 +729,7 @@ public class MainActivity extends Activity {
             if (c != c3) cp.rightMargin = dp(8);
             cards.addView(c, cp);
         }
-        col.addView(cards);
+        cards.setVisibility(View.GONE); // v7.20: Home saaf, cards nahi
 
         // chat — cards se alag apna glass panel, chipka hua nahi
         scroll = new ScrollView(this);
@@ -773,6 +783,32 @@ public class MainActivity extends Activity {
         adLp.topMargin = dp(6);
         adSlot.setLayoutParams(adLp);
         col.addView(adSlot);
+
+        // Reply-quote bar (v7.22): bubble swipe/long-press se quote
+        // chuno, yahan dikhega, ✕ se hatao. Bolna/likhna dono par
+        // app usi message ki baat samjhegi.
+        replyBar = new LinearLayout(this);
+        replyBar.setOrientation(LinearLayout.HORIZONTAL);
+        replyBar.setGravity(Gravity.CENTER_VERTICAL);
+        replyBar.setPadding(dp(14), dp(8), dp(8), dp(8));
+        replyBar.setBackground(glass(Color.argb(140, 40, 90, 160),
+                Color.argb(120, 30, 30, 90), 16,
+                Color.argb(160, 150, 220, 255)));
+        replyBarText = tv("", 13, Color.WHITE, false);
+        replyBarText.setSingleLine(true);
+        replyBarText.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        replyBar.addView(replyBarText,
+                new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView replyX = tv("✕", 16, Color.WHITE, true);
+        replyX.setPadding(dp(12), dp(4), dp(8), dp(4));
+        replyX.setContentDescription("Reply hatao");
+        replyX.setOnClickListener(v -> clearReplyQuoteUi());
+        replyBar.addView(replyX);
+        LinearLayout.LayoutParams rbl = new LinearLayout.LayoutParams(-1, -2);
+        rbl.topMargin = dp(8);
+        replyBar.setLayoutParams(rbl);
+        replyBar.setVisibility(View.GONE);
+        col.addView(replyBar);
 
         // pill input + send (mic button nahi — sirf floating orb, v6.1)
         LinearLayout row = new LinearLayout(this);
@@ -1558,7 +1594,12 @@ public class MainActivity extends Activity {
 
 
     // ---------------- Live video background ----------------
-    private boolean liveVideoOn() { return prefs.getBoolean("live_video_bg", true); }
+    /** Approved live video loop (v7.21): purani OFF setting
+     *  bhool jao — Boss ko wahi video chahiye, canvas wali
+     *  outline ladki nahi. Nayi key, default ON. */
+    private boolean liveVideoOn() {
+        return prefs.getBoolean("live_video_bg_v722", true);
+    }
 
     private void applyLiveBg() {
       try { applyLiveBgInner(); } catch (Throwable t) { showCanvasFallback(); }
@@ -1566,26 +1607,29 @@ public class MainActivity extends Activity {
     private void showCanvasFallback() {
         try { releaseBgPlayer(); } catch (Throwable ignored) {}
         try { if (videoBg != null) videoBg.setVisibility(View.GONE); } catch (Throwable ignored) {}
+        // Video fail ho to approved poster hi dikhega,
+        // canvas outline ladki kabhi nahi (v7.21).
         try { if (posterBg != null) { posterBg.setAlpha(1f); posterBg.setVisibility(View.VISIBLE); } } catch (Throwable ignored) {}
-        try { if (orb != null) orb.setVisibility(View.VISIBLE); } catch (Throwable ignored) {}
-        try { if (animBg != null) animBg.setVisibility(View.VISIBLE); } catch (Throwable ignored) {}
+        try { if (orb != null) orb.setVisibility(View.GONE); } catch (Throwable ignored) {}
+        try { if (animBg != null) animBg.setVisibility(View.GONE); } catch (Throwable ignored) {}
     }
     private void applyLiveBgInner() {
         if (videoBg == null || posterBg == null || orb == null) return;
         if (panelOpen()) { pauseBgVideo(); return; }
-        if (!liveVideoOn()) {           // OFF = purana canvas look
+        if (!liveVideoOn()) {           // OFF = approved poster
             releaseBgPlayer();
             videoBg.setVisibility(View.GONE);
-            posterBg.setVisibility(View.GONE);
-            orb.setVisibility(View.VISIBLE);
-            if (animBg != null) animBg.setVisibility(View.VISIBLE);
+            posterBg.setAlpha(1f);
+            posterBg.setVisibility(View.VISIBLE);
+            orb.setVisibility(View.GONE);
+            if (animBg != null) animBg.setVisibility(View.GONE);
             return;
         }
         // Video chal raha hai to peeche wala animated bg band — battery/perf.
         if (animBg != null) animBg.setVisibility(View.GONE);
         // Toggle ON = video hamesha chalega. Battery saver par bhi poster-only
         // NAHI — wahi wajah thi ki user ko sirf picture dikh rahi thi.
-        if (bgRetryCount >= 3
+        if (bgRetryCount >= 8
                 && System.currentTimeMillis() - bgLastFailAt > 60000)
             bgRetryCount = 0;   // samay beet gaya, limited reset
         orb.setVisibility(View.GONE);
@@ -1594,12 +1638,49 @@ public class MainActivity extends Activity {
         startBgVideo();
     }
 
+    private void armBgWatchdog() {
+        // Watchdog: 3 second me video na chale to dobara try karo.
+        // Ek hi watchdog — purana hata kar naya, duplicate nahi judega.
+        if (bgWatchdog != null) ui.removeCallbacks(bgWatchdog);
+        bgWatchdog = () -> {
+            bgWatchdogArmed = false;
+            try {
+                if (resumed && !panelOpen() && liveVideoOn()
+                        && videoBg != null
+                        && videoBg.getVisibility() == View.VISIBLE) {
+                    int pos = videoBg.getCurrentPosition();
+                    boolean moving = videoBg.isPlaying()
+                            && pos != bgLastPos;
+                    bgLastPos = pos;
+                    if (moving) {
+                        if (posterBg != null)
+                            posterBg.setVisibility(View.GONE);
+                    } else if (!videoBg.isPlaying()) {
+                        // Atka hua video: dobara chalao,
+                        // poster par mat chhodo (v7.22).
+                        bgVideoReady = false;
+                        bgPreparing = false;
+                        retryBgVideo();
+                        return;
+                    }
+                    // Chal raha hai to bhi nazar rakho.
+                    bgWatchdogArmed = true;
+                    ui.postDelayed(bgWatchdog, 3000);
+                }
+            } catch (Throwable ignored) {}
+        };
+        bgWatchdogArmed = true;
+        ui.postDelayed(bgWatchdog, 3000);
+    }
+
     private void startBgVideo() {
         try {
             if (videoBg == null || !liveVideoOn()) return;
             if (bgVideoReady) {
                 if (!videoBg.isPlaying()) videoBg.start();
-                posterBg.setVisibility(View.GONE);
+                if (videoBg.isPlaying())
+                    posterBg.setVisibility(View.GONE);
+                armBgWatchdog();
                 return;
             }
             if (bgPreparing) return;   // prepare dobara shuru mat karo
@@ -1639,19 +1720,7 @@ public class MainActivity extends Activity {
             videoBg.setVideoURI(uri);
             // requestFocus NAHI — mic/input ka focus chheen leta tha.
             if (resumed && !panelOpen()) videoBg.start();
-            // Watchdog: 3 second me video na chale to dobara try karo.
-            // Ek hi watchdog — purana hata kar naya, duplicate nahi judega.
-            if (bgWatchdog != null) ui.removeCallbacks(bgWatchdog);
-            bgWatchdog = () -> {
-                bgWatchdogArmed = false;
-                try {
-                    if (resumed && !panelOpen() && liveVideoOn() && videoBg != null
-                            && videoBg.getVisibility() == View.VISIBLE
-                            && !videoBg.isPlaying()) retryBgVideo();
-                } catch (Throwable ignored) {}
-            };
-            bgWatchdogArmed = true;
-            ui.postDelayed(bgWatchdog, 6000);
+            armBgWatchdog();
         } catch (Throwable e) {
             retryBgVideo();
         }
@@ -1667,7 +1736,7 @@ public class MainActivity extends Activity {
         bgPreparing = false;
         bgLastFailAt = System.currentTimeMillis();
         if (!resumed || panelOpen() || !liveVideoOn()) return;  // wapas aane par applyLiveBg chalega
-        if (bgRetryCount >= 3) {
+        if (bgRetryCount >= 8) {
             showCanvasFallback();
             // Hamesha ke liye band nahi: 60 second baad limited reset,
             // phir 3 koshish aur. Turant loop kabhi nahi.
@@ -1750,17 +1819,74 @@ public class MainActivity extends Activity {
         return tv;
     }
 
-    /** Bubble long-press: Copy / Delete (v7.15, ChatGPT jaisa).
-     *  Chat hamesha save rehti hai, delete sirf bole par. */
-    private void attachCopy(View bub, String text) {
+    /** Reply-quote chuno (v7.22): bar dikhega, agla bolna/likhna
+     *  isi message ki baat samjha jayega. */
+    private void setReplyQuoteUi(String text, boolean fromUser) {
+        brain.setReplyQuote(text, fromUser);
+        if (replyBar != null && replyBarText != null) {
+            replyBarText.setText("↩ " + ReplyContext.shortQuote(text));
+            replyBar.setVisibility(View.VISIBLE);
+        }
+        toast("Reply taiyaar Boss ↩ ab boliye");
+    }
+    private void clearReplyQuoteUi() {
+        brain.clearReplyQuote();
+        if (replyBar != null) replyBar.setVisibility(View.GONE);
+    }
+
+    /** Bubble swipe-right = reply, long-press = Reply/Copy/Delete
+     *  (v7.22). Chat hamesha save rehti hai, delete sirf bole par. */
+    private void attachCopy(View bub, String text, boolean fromUser) {
         final String copyText = text;
+        // Swipe: dayein ghaseeto to reply (WhatsApp jaisa). Upar-
+        // neeche scroll roko mat — sirf saaf dayein swipe par.
+        final float[] downX = {0}, downY = {0};
+        final boolean[] swiping = {false};
+        bub.setOnTouchListener((v, ev) -> {
+            try {
+                switch (ev.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN:
+                        downX[0] = ev.getRawX(); downY[0] = ev.getRawY();
+                        swiping[0] = false;
+                        return false;
+                    case MotionEvent.ACTION_MOVE: {
+                        float dx = ev.getRawX() - downX[0];
+                        float dy = ev.getRawY() - downY[0];
+                        if (dx > dp(18) && dx > Math.abs(dy) * 1.6f) {
+                            swiping[0] = true;
+                            if (scroll != null)
+                                scroll.requestDisallowInterceptTouchEvent(true);
+                            v.setTranslationX(Math.min(dx, dp(72)));
+                            return true;
+                        }
+                        return swiping[0];
+                    }
+                    case MotionEvent.ACTION_UP:
+                    case MotionEvent.ACTION_CANCEL: {
+                        float dx = ev.getRawX() - downX[0];
+                        v.animate().translationX(0).setDuration(140).start();
+                        if (swiping[0] && dx > dp(56)
+                                && ev.getActionMasked()
+                                    == MotionEvent.ACTION_UP) {
+                            setReplyQuoteUi(copyText, fromUser);
+                            return true;
+                        }
+                        return swiping[0];
+                    }
+                }
+            } catch (Throwable ignored) {}
+            return false;
+        });
         bub.setOnLongClickListener(v -> {
             try {
                 new android.app.AlertDialog.Builder(this)
-                        .setItems(new String[]{"📋 Copy karo",
+                        .setItems(new String[]{"↩ Reply karo",
+                                        "📋 Copy karo",
                                         "🗑️ Delete karo"},
                                 (d, which) -> {
                             if (which == 0) {
+                                setReplyQuoteUi(copyText, fromUser);
+                            } else if (which == 1) {
                                 android.content.ClipboardManager cm =
                                         (android.content.ClipboardManager)
                                         getSystemService(
@@ -1804,7 +1930,7 @@ public class MainActivity extends Activity {
         boolean say = !user && !listening && (speakIt || speakAllOn());
         if (chatBox == null) { if (say) speak(text); return; }
         View bub = bubble(user, text);
-        attachCopy(bub, text);
+        attachCopy(bub, text, user);
         chatBox.addView(bub);
         while (chatBox.getChildCount() > 200) chatBox.removeViewAt(0);
         history.add(new String[]{user ? "u" : "a", text});
@@ -1832,7 +1958,7 @@ public class MainActivity extends Activity {
                 String text = e.getString(1);
                 if (i >= startAt) {
                     View bub = bubble(user, text);
-                    attachCopy(bub, text);
+                    attachCopy(bub, text, user);
                     chatBox.addView(bub);
                 }
                 history.add(new String[]{e.getString(0), text});
@@ -2062,11 +2188,6 @@ public class MainActivity extends Activity {
             c.setDoOutput(true);
             c.setRequestProperty("Content-Type", "application/json");
             c.setRequestProperty("Authorization", "Bearer " + key);
-            if (pr.id.equals("openrouter")) {
-                c.setRequestProperty("HTTP-Referer",
-                        "https://github.com/SumitYadav06/Hey");
-                c.setRequestProperty("X-Title", "Hey Siri");
-            }
             try (java.io.OutputStream os = c.getOutputStream()) {
                 os.write(BrainProviders.requestBody(pr, system, user,
                         maxTokens, temperature).getBytes(
@@ -2139,6 +2260,29 @@ public class MainActivity extends Activity {
                 speak(m);
             });
         }).start();
+    }
+
+
+    /** Cartesia key save + turant awaaz test (v7.21).
+     *  Paste karte hi chalega: sahi key = voice ON + test
+     *  awaaz, galat = saaf wajah, offline awaaz chalti rahegi. */
+    private void saveCartesiaKey(String k, TextView statusView) {
+        if (cartesiaKeyInput != null
+                && !k.equals(cartesiaKeyInput.getText().toString()))
+            cartesiaKeyInput.setText(k);
+        prefs.edit().putString("cartesia_api_key", k)
+                .remove("cartesia_key_bad")
+                .putString("voice_mode", "cartesia").apply();
+        refreshBrainVoiceSubs();
+        if (!hasInternet()) {
+            if (statusView != null)
+                statusView.setText("⚠ Key save hai Boss, net nahi hai");
+            toast("Key save ✅ net nahi hai Boss");
+            return;
+        }
+        if (statusView != null)
+            statusView.setText("⏳ Awaaz test ho rahi hai Boss…");
+        speakCartesia("नमस्ते बॉस! आवाज़ चल गई।", true);
     }
 
     /** Groq key — main Settings me ek hi box (v7.19).
@@ -2367,7 +2511,10 @@ public class MainActivity extends Activity {
                     if (audio.length > 0 && seq == geminiSeq) {
                         playPcm(audio, seq);
                         prefs.edit().remove("cartesia_key_bad").apply();
-                        if (isTest) ui.post(() -> toast("Cartesia आवाज़ चल गई Boss ✅"));
+                        if (isTest) ui.post(() -> {
+                            toast("Cartesia awaaz chal gayi Boss ✅");
+                            refreshSettingsPreserving();
+                        });
                         return;
                     }
                     err = "Cartesia आवाज़ खाली आई Boss";
@@ -4182,7 +4329,7 @@ public class MainActivity extends Activity {
         if (geminiKey().isEmpty() && !anyProviderKey())
             return "🧠 Dimag: OFF — key nahi hai, offline kaam chal rahe hain.";
         if (geminiKey().isEmpty())
-            return "🧠 Dimag: ON ✅ extra free dimag chal raha hai.";
+            return "🧠 Dimag: ON ✅ Groq dimag chal raha hai.";
         if (!prefs.getBoolean("gemini_brain", true))
             return "🧠 Key save hai, par Dimag toggle OFF hai — Aur settings se ON karo.";
         if (!hasInternet())
@@ -4220,7 +4367,7 @@ public class MainActivity extends Activity {
                     sub.setText(prefs.getBoolean("cartesia_key_bad", false)
                             ? "❌ Key galat hai — offline awaaz chal rahi hai"
                             : cartesiaKey().isEmpty()
-                                ? "Key Aur settings me hai, chhodo to bhi chalega"
+                                ? "Neeche Cartesia key paste karo, bas"
                                 : "✅ Key save hai");
                     sub.setTextColor(prefs.getBoolean("cartesia_key_bad", false)
                             ? Color.rgb(255, 120, 120) : Color.rgb(190, 210, 240));
@@ -4545,9 +4692,9 @@ public class MainActivity extends Activity {
                         : "👂 Wake ON hai, baki: " + miss,
                     13, Color.rgb(190, 225, 255), false);
             wst.setPadding(dp(4), dp(8), dp(4), dp(8));
-            col.addView(wst);
+            adv.addView(wst);
             if (!miss.isEmpty()) {
-                col.addView(greenBtn("🔐 Baki permission do", v -> {
+                adv.addView(greenBtn("🔐 Baki permission do", v -> {
                     settingsPanel.setVisibility(View.GONE);
                     permFromSettings = true;
                     showPermPanel(true);
@@ -4556,11 +4703,11 @@ public class MainActivity extends Activity {
         }
 
         // Home long-press par Gemini ki jagah Siri khule.
-        col.addView(greenBtn((isDefaultAssistant() ? "✅ " : "🏠 ")
+        adv.addView(greenBtn((isDefaultAssistant() ? "✅ " : "🏠 ")
                 + "Home long-press par " + assistantName() + " kholo",
                 v -> requestAssistantRole()));
         // Floating mic har app ke upar.
-        floatingSwitch = toggleRow(col, "🔮 Floating " + assistantName() + " orb (har app ke upar)",
+        floatingSwitch = toggleRow(adv, "🔮 Floating " + assistantName() + " orb (har app ke upar)",
                 "App kholte hi chalu ho jata hai. WhatsApp khula ho to orb dabao, "
                         + "wahi bolo — kaam wahi hoga. Band karna ho to notification "
                         + "ke Hide/Stop se karo. Lamba dabao = screen padhkar bata degi.",
@@ -4576,7 +4723,7 @@ public class MainActivity extends Activity {
 
         // Simple settings (v7.17, video jaisa saaf): Background
         // Listener, Call par robot, SSML — sab upar, ek tap.
-        wakeSwitch = toggleRow(col, "👂 Background Listener",
+        wakeSwitch = toggleRow(adv, "👂 Background Listener",
                 "\"Hey " + assistantName() + "\" bolte hi sunegi, "
                         + "app band ho tab bhi.",
                 wakeEnabled(),
@@ -4620,14 +4767,13 @@ public class MainActivity extends Activity {
                         + (acc.currentPackage().isEmpty() ? ""
                             : " — abhi " + acc.currentPackage() + " par hai")
                     : accOn
-                        ? "♿ Accessibility: ⏳ ON hai, service jud rahi hai — "
-                            + "kuch mat karo, khud jud jayegi"
+                        ? "♿ Accessibility: ✅ ON hai"
                         : "♿ Accessibility: ❌ band hai — chat kholna, type, "
                             + "send, subscribe iske bina nahi hoga";
             TextView atv = tv(ast, 13, Color.rgb(190, 225, 255), false);
             atv.setPadding(dp(4), dp(6), dp(4), dp(6));
-            col.addView(atv);
-            col.addView(greenBtn("♿ Accessibility settings kholo",
+            adv.addView(atv);
+            adv.addView(greenBtn("♿ Accessibility settings kholo",
                     v -> confirmAccessibility()));
         }
 
@@ -4643,7 +4789,7 @@ public class MainActivity extends Activity {
                 });
         TextView vt = tv("🔊 Awaaz (ek hi ON)", 16, Color.WHITE, true);
         vt.setPadding(0, dp(8), 0, dp(10));
-        col.addView(vt);
+        adv.addView(vt);
         // Galat/bina key wali cloud awaaz ON dikhna hi galat hai — khud offline.
         if ((voiceMode().equals("cartesia") && (cartesiaKey().isEmpty()
                     || prefs.getBoolean("cartesia_key_bad", false)))
@@ -4664,7 +4810,7 @@ public class MainActivity extends Activity {
                             ? "Pehle neeche Gemini key daalo Boss, phir ye awaaz chalegi"
                             : "Gemini awaaz wali key nahi chali Boss — sahi key daalo")
                         : (cartesiaKey().isEmpty()
-                            ? "Pehle Aur settings me Cartesia key daalo Boss"
+                            ? "Pehle neeche Cartesia key paste karo Boss"
                             : "Cartesia key galat hai Boss — sahi key daalo"));
                 updatingVoiceSwitches = true;
                 if (sws[0] != null) sws[0].setChecked(voiceMode().equals("offline"));
@@ -4681,7 +4827,7 @@ public class MainActivity extends Activity {
             updatingVoiceSwitches = false;
             toast("Awaaz chun li Boss ✅");
         };
-        sws[0] = toggleRow(col, "Phone ki Hindi awaaz (free)",
+        sws[0] = toggleRow(adv, "Phone ki Hindi awaaz (free)",
                 "Bina internet, unlimited.", mode.equals("offline"),
                 on -> { if (updatingVoiceSwitches) return;
                         if (on) pick.accept("offline");
@@ -4698,7 +4844,7 @@ public class MainActivity extends Activity {
         sws[2] = toggleRow(adv, "Cartesia Natural Female",
                 prefs.getBoolean("cartesia_key_bad", false)
                         ? "❌ Key galat hai — offline awaaz chal rahi hai"
-                        : cartesiaKey().isEmpty() ? "Key Aur settings me hai, chhodo to bhi chalega"
+                        : cartesiaKey().isEmpty() ? "Neeche Cartesia key paste karo, bas"
                         : "✅ Key save hai",
                 mode.equals("cartesia"),
                 on -> { if (updatingVoiceSwitches) return;
@@ -4707,6 +4853,78 @@ public class MainActivity extends Activity {
         // 4) Ek hi Gemini key box (dimag + awaaz)
         buildGeminiKeySection(col);
         buildGroqKeySection(col);
+        // Cartesia awaaz (v7.21): main Settings me, paste
+        // karte hi save + voice test khud chalega.
+        TextView ct = tv("🎙 Cartesia awaaz (free key)", 16,
+                Color.WHITE, true);
+        ct.setPadding(0, dp(14), 0, dp(4));
+        col.addView(ct);
+        final TextView cst = tv(prefs.getBoolean("cartesia_key_bad", false)
+                ? "❌ Key galat hai Boss — sahi key paste karo"
+                : cartesiaKey().isEmpty()
+                    ? "Key paste karo, bas. Awaaz khud chalegi."
+                    : "✅ Key save hai Boss", 13,
+                Color.rgb(190, 225, 255), false);
+        cst.setPadding(dp(2), 0, dp(2), dp(8));
+        col.addView(cst);
+        cartesiaKeyInput = new EditText(this);
+        cartesiaKeyInput.setHint("Cartesia key paste karo");
+        cartesiaKeyInput.setHintTextColor(Color.rgb(150, 170, 210));
+        cartesiaKeyInput.setTextColor(Color.WHITE); cartesiaKeyInput.setTextSize(14);
+        cartesiaKeyInput.setSingleLine(true);
+        cartesiaKeyInput.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+                | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        cartesiaKeyInput.setPadding(dp(14), dp(13), dp(14), dp(13));
+        cartesiaKeyInput.setBackground(glass(Color.argb(90, 30, 35, 80),
+                Color.argb(80, 18, 25, 60), 15, Color.argb(150, 140, 180, 255)));
+        if (!cartesiaKey().isEmpty()) cartesiaKeyInput.setText(cartesiaKey());
+        col.addView(cartesiaKeyInput);
+        // Paste karte hi save + awaaz test (v7.21) — button
+        // dabana zaruri nahi, key sahi ho to voice chal jayegi.
+        final Runnable[] cPending = new Runnable[1];
+        cartesiaKeyInput.addTextChangedListener(
+                new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence c, int a,
+                    int b, int d) {}
+            public void onTextChanged(CharSequence c, int a,
+                    int b, int d) {}
+            public void afterTextChanged(android.text.Editable e) {
+                String k = cleanGeminiKey(e.toString());
+                if (k.length() < 20 || k.equals(cartesiaKey()))
+                    return;
+                if (cPending[0] != null)
+                    ui.removeCallbacks(cPending[0]);
+                cPending[0] = () -> saveCartesiaKey(k, cst);
+                ui.postDelayed(cPending[0], 700);
+            }
+        });
+        LinearLayout cRow = new LinearLayout(this);
+        cRow.setPadding(0, dp(8), 0, dp(4));
+        cRow.addView(smallBtn("💾 Save + test", v -> {
+            String k = cleanGeminiKey(
+                    cartesiaKeyInput.getText().toString());
+            if (k.isEmpty()) {
+                toast("Pehle Cartesia key paste karo Boss");
+                return;
+            }
+            saveCartesiaKey(k, cst);
+        }));
+        cRow.addView(smallBtn("🌐 cartesia.ai", v -> {
+            try { startActivity(new Intent(Intent.ACTION_VIEW,
+                    Uri.parse("https://play.cartesia.ai/keys"))); }
+            catch (Exception e) { toast("Browser me play.cartesia.ai/keys kholo Boss"); }
+        }));
+        col.addView(cRow);
+        col.addView(greenBtn("🗑 Cartesia key delete karo", v -> {
+            SharedPreferences.Editor ed = prefs.edit().remove("cartesia_api_key")
+                    .remove("cartesia_key_bad");
+            if (voiceMode().equals("cartesia")) { ed.putString("voice_mode", "offline"); stopGemini(); }
+            ed.apply();
+            toast("Cartesia key delete ho gayi Boss");
+            if (cartesiaKeyInput != null) cartesiaKeyInput.setText("");
+            refreshSettingsPreserving();
+        }));
+
 
         // 5) Permissions
         TextView pt = tv("🔐 Permissions", 16, Color.WHITE, true);
@@ -4870,7 +5088,7 @@ public class MainActivity extends Activity {
         }));
         toggleRow(adv, "🎬 Live video background", null, liveVideoOn(),
                 on -> {
-                    prefs.edit().putBoolean("live_video_bg", on).apply();
+                    prefs.edit().putBoolean("live_video_bg_v722", on).apply();
                     bgRetryCount = 0;
                     applyLiveBg();
                     pauseBgVideo();
@@ -4903,119 +5121,6 @@ public class MainActivity extends Activity {
             }
             refreshSettingsPreserving();
         }));
-
-        // Cartesia — chhota optional, confuse na kare
-        TextView ct = tv("Cartesia key (optional — chhodo to bhi chalega)", 13,
-                Color.rgb(190, 210, 240), true);
-        ct.setPadding(0, dp(10), 0, dp(8));
-        adv.addView(ct);
-        cartesiaKeyInput = new EditText(this);
-        cartesiaKeyInput.setHint("Cartesia key paste karo");
-        cartesiaKeyInput.setHintTextColor(Color.rgb(150, 170, 210));
-        cartesiaKeyInput.setTextColor(Color.WHITE); cartesiaKeyInput.setTextSize(13);
-        cartesiaKeyInput.setSingleLine(true);
-        cartesiaKeyInput.setInputType(android.text.InputType.TYPE_CLASS_TEXT
-                | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        cartesiaKeyInput.setPadding(dp(12), dp(10), dp(12), dp(10));
-        cartesiaKeyInput.setBackground(glass(Color.argb(90, 30, 35, 80),
-                Color.argb(80, 18, 25, 60), 15, Color.argb(150, 140, 180, 255)));
-        if (!cartesiaKey().isEmpty()) cartesiaKeyInput.setText(cartesiaKey());
-        adv.addView(cartesiaKeyInput);
-        if (prefs.getBoolean("cartesia_key_bad", false)) {
-            TextView bad = tv("❌ Ye key galat hai Boss — sahi Cartesia key paste karo, "
-                    + "tab tak offline Hindi awaaz chal rahi hai.", 12,
-                    Color.rgb(255, 120, 120), false);
-            bad.setPadding(dp(2), dp(6), dp(2), dp(2));
-            adv.addView(bad);
-        }
-        LinearLayout cRow = new LinearLayout(this);
-        cRow.setPadding(0, dp(8), 0, dp(4));
-        cRow.addView(smallBtn("💾 Cartesia save + test", v -> {
-            String k = cleanGeminiKey(cartesiaKeyInput.getText().toString());
-            if (k.isEmpty()) { toast("Pehle Cartesia key paste karo Boss"); return; }
-            cartesiaKeyInput.setText(k);
-            prefs.edit().putString("cartesia_api_key", k)
-                    .remove("cartesia_key_bad")
-                    .putString("voice_mode", "cartesia").apply();
-            refreshBrainVoiceSubs();
-            if (!hasInternet()) { toast("Key save ✅ net nahi hai Boss"); return; }
-            settingsPanel.setVisibility(View.GONE);
-            applyLiveBg();
-            speakCartesia("नमस्ते बॉस! मैं " + assistantName() + " हूँ। कैसी लगी ये आवाज़?", true);
-        }));
-        cRow.addView(smallBtn("🌐 cartesia.ai", v -> {
-            try { startActivity(new Intent(Intent.ACTION_VIEW,
-                    Uri.parse("https://cartesia.ai"))); }
-            catch (Exception e) { toast("Browser me cartesia.ai kholo Boss"); }
-        }));
-        adv.addView(cRow);
-        adv.addView(greenBtn("🗑 Cartesia key delete karo", v -> {
-            SharedPreferences.Editor ed = prefs.edit().remove("cartesia_api_key")
-                    .remove("cartesia_key_bad");
-            if (voiceMode().equals("cartesia")) { ed.putString("voice_mode", "offline"); stopGemini(); }
-            ed.apply();
-            toast("Cartesia key delete ho gayi Boss");
-            if (cartesiaKeyInput != null) cartesiaKeyInput.setText("");
-            refreshSettingsPreserving();
-        }));
-
-        // Extra free dimag (v7.18): Gemini limit ho to ye chalenge.
-        // Sab optional, apni free key, ek bhi daalo to kaafi.
-        TextView bt = tv("🧠 Extra dimag (free key, optional)", 14,
-                Color.WHITE, true);
-        bt.setPadding(0, dp(14), 0, dp(4));
-        adv.addView(bt);
-        TextView bsub2 = tv("Gemini ki limit khatm ho to ye khud "
-                + "chalega. Ek ki free key daal do, bas.", 12,
-                Color.rgb(190, 210, 240), false);
-        bsub2.setPadding(0, 0, 0, dp(8));
-        adv.addView(bsub2);
-        for (final BrainProviders.Provider pr : BrainProviders.ALL) {
-            if (pr.id.equals("groq")) continue;
-            TextView lab = tv(pr.name + " key"
-                    + (providerKey(pr).isEmpty() ? "" : " ✅"),
-                    13, Color.rgb(190, 210, 240), true);
-            lab.setPadding(0, dp(8), 0, dp(6));
-            adv.addView(lab);
-            final EditText inp = new EditText(this);
-            inp.setHint(pr.name + " free key paste karo");
-            inp.setHintTextColor(Color.rgb(150, 170, 210));
-            inp.setTextColor(Color.WHITE); inp.setTextSize(13);
-            inp.setSingleLine(true);
-            inp.setInputType(android.text.InputType.TYPE_CLASS_TEXT
-                    | android.text.InputType
-                            .TYPE_TEXT_VARIATION_PASSWORD);
-            inp.setPadding(dp(12), dp(10), dp(12), dp(10));
-            inp.setBackground(glass(Color.argb(90, 30, 35, 80),
-                    Color.argb(80, 18, 25, 60), 15,
-                    Color.argb(150, 140, 180, 255)));
-            if (!providerKey(pr).isEmpty())
-                inp.setText(providerKey(pr));
-            adv.addView(inp);
-            LinearLayout prow = new LinearLayout(this);
-            prow.setPadding(0, dp(6), 0, dp(2));
-            prow.addView(smallBtn("💾 Save + test", v -> {
-                String k = cleanGeminiKey(
-                        inp.getText().toString());
-                if (k.isEmpty()) {
-                    prefs.edit().remove(pr.prefKey).apply();
-                    toast(pr.name + " key hata di Boss");
-                    refreshSettingsPreserving();
-                    return;
-                }
-                inp.setText(k);
-                prefs.edit().putString(pr.prefKey, k).apply();
-                testProviderKey(pr, null);
-            }));
-            prow.addView(smallBtn("🔑 Free key lo", v -> {
-                try { startActivity(new Intent(
-                        Intent.ACTION_VIEW, Uri.parse(pr.keyUrl))); }
-                catch (Exception e) {
-                    toast("Browser me kholo Boss: " + pr.keyUrl);
-                }
-            }));
-            adv.addView(prow);
-        }
 
         LinearLayout vRow = new LinearLayout(this);
         vRow.setPadding(0, dp(6), 0, dp(4));
@@ -5196,7 +5301,7 @@ public class MainActivity extends Activity {
         boolean accWorking = ShriAccessibilityService.instance != null;
         boolean accOn = accessibilityOn();
         addBigPermBtn("♿ Accessibility"
-                + (accWorking ? "  ✅" : accOn ? "  ⏳ jud rahi hai" : "  ❌"),
+                + (accWorking || accOn ? "  ✅" : "  ❌"),
                 this::confirmAccessibility);
         addBigPermBtn("🔮 Overlay (dusri app ke upar)"
                 + (Settings.canDrawOverlays(this) ? "  ✅" : "  ❌"),
@@ -5405,8 +5510,7 @@ public class MainActivity extends Activity {
             // khud jod de; ruka kaam judte hi khud hoga.
             ensureFloatingOrb();
             ensureWakeListener();
-            toast("Accessibility ON hai Boss ✅ service khud jud "
-                    + "jayegi — kaam bol do, judte hi ho jayega");
+            toast("Accessibility ON hai Boss ✅");
             return;
         }
         toast("Hey Shri ON karo Boss. Restricted aaye to App Info > ⋮ > Allow");
@@ -5670,7 +5774,16 @@ public class MainActivity extends Activity {
         brainSeq++;
         turnGen++;
         inMultiChain = false;
-        if (!suppressUserBubble) addMsg(true, raw, false);
+        // Reply-quote (v7.22): bubble me quote dikhao, kaam dono
+        // jodkar samjho. Quote bar kharch hote hi chhup jayega.
+        String quote = brain.peekReplyQuote();
+        if (!quote.isEmpty()) {
+            String shown = "↩ " + ReplyContext.shortQuote(quote)
+                    + "\n" + raw;
+            raw = brain.combineReply(raw);
+            if (replyBar != null) replyBar.setVisibility(View.GONE);
+            if (!suppressUserBubble) addMsg(true, shown, false);
+        } else if (!suppressUserBubble) addMsg(true, raw, false);
         noteAnnoyance(raw);
         // Fuzzy contact confirm: "Ram exact nahi, Ramesh mila, wahi karun?"
         if (pendingFuzzyAction != null) {
@@ -5739,7 +5852,8 @@ public class MainActivity extends Activity {
         conversationActive = true;
         // Multi-step: "best song chalao phir torch chalao" — har step
         // normal routing se, ek ke baad ek.
-        if (!brain.awaitingAnswer()) {
+        if (!brain.awaitingAnswer()
+                && !CommandParser.isSingleScreenJob(raw)) {
             String[] parts = raw.split("(?i)\\s+(?:aur phir|phir|uske baad|फिर|उसके बाद)\\s+");
             if (isMultiStep(parts)) {
                 runMultiStep(parts, raw);
@@ -5875,6 +5989,13 @@ public class MainActivity extends Activity {
                 reply = r.arg;
                 if (!inMultiChain) { lastCommand = raw; lastAction = r.action; lastArg = r.arg; }
             } else {
+                // Screen kaam async hai: multi-step chain uske
+                // khatm hone par hi aage badhegi, ek saath do
+                // screen kaam kabhi nahi chalenge (v7.21).
+                if (r.action.equals("SCREEN_ACTION") && onDone != null) {
+                    pendingChainDone = onDone;
+                    chainDeferred = false;
+                }
                 reply = execute(r, raw);
                 if (!r.action.equals("UNKNOWN") && !inMultiChain) {
                     lastCommand = raw; lastAction = r.action; lastArg = r.arg;
@@ -5891,12 +6012,15 @@ public class MainActivity extends Activity {
         boolean stopChain = r.action.equals("ASK") || r.action.equals("END_CHAT")
                 || r.action.equals("GOOD_NIGHT");
         if (stopChain) inMultiChain = false;
+        boolean deferred = chainDeferred;
+        chainDeferred = false;
+        if (!deferred) pendingChainDone = null;
         listenAfterSpeak = !pendingSendChannel.isEmpty()
                 || ((isFinal || stopChain) && (brain.awaitingAnswer()
                 || (continuousOn() && conversationActive
                     && !r.action.equals("END_CHAT")
                     && !r.action.equals("GOOD_NIGHT"))));
-        if (onDone != null && !stopChain) onDone.run();
+        if (onDone != null && !stopChain && !deferred) onDone.run();
     }
 
     private boolean isQuestion(String raw) {
@@ -5993,7 +6117,7 @@ public class MainActivity extends Activity {
     }
 
     private boolean geminiBrainReady() {
-        // v7.18: Gemini na ho/limit ho to extra free dimag chalega.
+        // v7.18: Gemini na ho/limit ho to Groq dimag chalega.
         return prefs.getBoolean("gemini_brain", true)
                 && hasInternet()
                 && ((!geminiKey().isEmpty()
@@ -6052,6 +6176,20 @@ public class MainActivity extends Activity {
         return false;
     }
 
+    /** Hukum wala jumla hai? Screen dekhkar karne layak. */
+    private boolean isScreenGoal(String raw) {
+        if (raw == null || raw.contains("?")) return false;
+        String low = raw.toLowerCase(Locale.ROOT);
+        return low.matches(".*\\b(karo|kar do|dabao|tap|click|kholo|"
+                + "chalao|chuno|select|on karo|off karo|bhejo|"
+                + "likho|dhundho|lagao|dalo|banao|hatao|badlo|"
+                + "set karo|open|play|share|save|follow|"
+                + "unfollow|subscribe|like|comment|band karo|"
+                + "chalu karo|dikhao|download|delete|clear|"
+                + "zoom|rotate|record|bada karo|chhota karo|"
+                + "full screen|scroll)\\b.*");
+    }
+
     /** Dimag fail ho to offline jawab — chup kabhi nahi. */
     private String offlineFallback(CommandParser.Result r, String raw) {
         if (r.action.equals("CHAT")) return r.arg;
@@ -6073,14 +6211,7 @@ public class MainActivity extends Activity {
         // kaam wala jumla ho to screen dekhkar khud samajhkar karo.
         if (r.action.equals("UNKNOWN") && raw != null
                 && ShriAccessibilityService.instance != null) {
-            String low = raw.toLowerCase(Locale.ROOT);
-            if (low.matches(".*\\b(karo|kar do|dabao|tap|click|kholo|"
-                    + "chalao|chuno|select|on karo|off karo|bhejo|"
-                    + "likho|dhundho|lagao|dalo|banao|hatao|badlo|"
-                    + "set karo|open|play|share|save|follow|"
-                    + "unfollow|subscribe|like|comment|band karo|"
-                    + "chalu karo|dikhao|chalao)\\b.*")
-                    && !low.contains("?"))
+            if (isScreenGoal(raw))
                 return screenAgent(raw.trim());
         }
         return CommandParser.notUnderstood();
@@ -6313,7 +6444,7 @@ public class MainActivity extends Activity {
                     // 429 = is model ki limit khatm; agla model try karo (quota model-wise hoti hai)
                 } catch (Throwable ignored) {}
             }
-            // v7.18: Gemini limit/fail — extra free dimag,
+            // v7.18: Gemini limit/fail — Groq dimag,
             // quality kram me, wahi system+context ke saath.
             if ((answer == null || answer.isEmpty())
                     && brainSystemCapture != null) {
@@ -6901,6 +7032,13 @@ public class MainActivity extends Activity {
                 return prefs.getBoolean("torch_on", false)
                         ? "Boss, torch abhi ON hai." : "Boss, torch abhi OFF hai.";
             default:
+                // List me na ho tab bhi haar nahi (v7.21):
+                // hukum wala jumla screen dekhkar khud karegi,
+                // dimag ho ya na ho.
+                if (r.action.equals("UNKNOWN")
+                        && isScreenGoal(raw)
+                        && ShriAccessibilityService.instance != null)
+                    return screenAgent(raw.trim());
                 return CommandParser.notUnderstood();
         }
     }
@@ -7212,8 +7350,11 @@ public class MainActivity extends Activity {
         }
         waitForAccess();
         if (accessibilityOn()) {
-            return "Boss, Accessibility ON hai, service jud rahi hai — "
-                    + "judte hi kaam khud kar dungi, dobara mat boliye.";
+            // ON hai to koi message nahi — judte hi kaam khud
+            // hoga (v7.22 screenshot fix).
+            ensureFloatingOrb();
+            ensureWakeListener();
+            return "Kar rahi hoon Boss…";
         }
         if (accessOpenedGen != turnGen) {
             accessOpenedGen = turnGen;
@@ -7237,19 +7378,16 @@ public class MainActivity extends Activity {
             if (ShriAccessibilityService.instance != null) {
                 Runnable retry = pendingAccessRetry;
                 pendingAccessRetry = null;
-                toast("Accessibility ON ho gayi Boss ✅");
                 ui.post(retry);
                 return;
             }
             long el = System.currentTimeMillis() - t0;
             if (el > 8000 && !warned[0] && accessibilityOn()) {
-                // OFF-ON kabhi nahi bolna, setting bhi nahi kholni:
-                // chup-chaap judne ka intezaar, judte hi kaam hoga.
+                // Chup-chaap judne ka intezaar, judte hi kaam
+                // khud hoga. Koi "jud rahi hai" message nahi.
                 warned[0] = true;
                 ensureFloatingOrb();
                 ensureWakeListener();
-                toast("Service jud rahi hai Boss, kaam ruka hai — "
-                        + "judte hi khud ho jayega");
             }
             if (el < 5 * 60_000L)
                 ui.postDelayed(poll[0], 250);
@@ -7915,7 +8053,7 @@ public class MainActivity extends Activity {
                 if (code == 400 || code == 401 || code == 403) break;
             } catch (Throwable ignored) {}
         }
-        // v7.18: Gemini limit/fail — extra free dimag.
+        // v7.18: Gemini limit/fail — Groq dimag.
         return providersText(system, user, deadline, 120, 0.2);
     }
 
@@ -8371,17 +8509,20 @@ public class MainActivity extends Activity {
                 new java.util.HashSet<>();
         final int[] backs = {0};
         final StringBuilder history = new StringBuilder();
+        final java.util.List<String> sigHistory =
+                new java.util.ArrayList<>();
+        final int[] doneChecks = {0};
         final Runnable[] step = new Runnable[1];
         step[0] = () -> {
             if (gen != turnGen) return;
             ShriAccessibilityService acc =
                     ShriAccessibilityService.instance;
             if (acc == null) {
-                addMsg(false, "Boss, Accessibility band ho gayi, "
-                        + "kaam ruk gaya.", true);
+                // Message nahi — judte hi kaam khud (v7.22).
+                needAccess();
                 return;
             }
-            if (stepNo[0]++ >= 8) {
+            if (stepNo[0]++ >= 12) {
                 addMsg(false, "Boss, ye wala nahi ho paya. "
                         + "Phir bolo, koshish karungi.", true);
                 return;
@@ -8390,11 +8531,8 @@ public class MainActivity extends Activity {
             // v7.15 accuracy: result load hone ka intezaar —
             // screen badal rahi ho to tap mat karo, stable
             // hone do (max ~2.4s), phir kadam lo.
-            String sig = acc.currentPackage() + "|"
-                    + elements.size() + "|"
-                    + (elements.isEmpty() ? ""
-                            : elements.get(0) + elements.get(
-                                    elements.size() - 1));
+            String sig = ScreenAgentBrain.signature(
+                    acc.currentPackage(), elements);
             if (!sig.equals(lastSig[0]) && stableWaits[0] < 4
                     && stepNo[0] > 1) {
                 lastSig[0] = sig;
@@ -8405,21 +8543,45 @@ public class MainActivity extends Activity {
             }
             lastSig[0] = sig;
             stableWaits[0] = 0;
+            sigHistory.add(sig);
+            // Natija screen par dikhe tabhi "ho gaya" (v7.22).
+            if (stepNo[0] > 1
+                    && ScreenAgentBrain.verifyDone(goal, elements)) {
+                addMsg(false, "Ho gaya Boss ✅", true);
+                return;
+            }
+            // Wahi screen baar-baar = atka hai. Ek scroll try,
+            // phir sach bolkar ruko — loop me ghumao mat.
+            if (ScreenAgentBrain.stuck(sigHistory)
+                    && history.length() > 0) {
+                if (scrolls[0]++ < 2 && acc.scrollScreen(true)) {
+                    sigHistory.clear();
+                    ui.postDelayed(step[0], 800);
+                    return;
+                }
+                addMsg(false, "Boss, screen wahi atki hai, "
+                        + "kaam pura nahi hua. Phir bolo.", true);
+                return;
+            }
             // v7.12 offline pehle: screen par naam dikhe to
             // wahi tap, dimag kharch hi nahi. Naam badla/galat
             // suna ho tab bhi fuzzy match chalega.
             String target = BrainBudget.screenTarget(goal);
             boolean simple = BrainBudget.simpleScreenGoal(goal);
             if (BrainBudget.offlineTapOk(goal) && !target.isEmpty()
+                    && ScreenAgentBrain.risk(target, goal)
+                        == ScreenAgentBrain.SAFE
                     && !history.toString().contains("OFFLINE " + target)
                     && (acc.clickText(target)
                         || acc.tapFuzzy(target, goal) >= 0)) {
                 history.append("OFFLINE ").append(target).append("\n");
-                if (simple) {
+                // Tap ke baad screen dobara padhkar verify hoga;
+                // check na ho sakne wala seedha kaam yahin pura.
+                if (simple && !ScreenAgentBrain.verifiable(goal)) {
                     addMsg(false, "Ho gaya Boss ✅", true);
                     return;
                 }
-                ui.postDelayed(step[0], 1400);
+                ui.postDelayed(step[0], 1200);
                 return;
             }
             boolean brainOk = geminiBrainReady()
@@ -8451,22 +8613,22 @@ public class MainActivity extends Activity {
                         + "ke liye sirf EK agla kadam chuno. Jawab "
                         + "sirf ek line, inme se ek format me:\n"
                         + "TAP <number>\nSCROLL\nTYPE <text>\nBACK\n"
+                        + "OPEN <app ka naam>\n"
                         + "DONE <Boss ko chhota jawab>\n"
-                        + "FAIL <wajah>\n"
+                        + "ASK <Boss se sawal>\nFAIL <wajah>\n"
                         + "Niyam: number sirf di gayi list se lo. "
-                        + "Goal pura dikhe to DONE. Cheez na dikhe "
-                        + "to SCROLL. Delete/pay/allow/uninstall "
-                        + "kabhi mat dabao jab tak goal me saaf na "
-                        + "bola ho. Andaza mat lagao.",
+                        + "Goal pura screen par dikhe tabhi DONE. "
+                        + "Cheez na dikhe to SCROLL, dusri app chahiye "
+                        + "to OPEN. Payment/delete/send/allow par ASK. "
+                        + "Password/OTP/PIN kabhi type mat karo — ASK. "
+                        + "Andaza mat lagao.",
                         prompt, 14000);
                 ui.post(() -> {
                     if (gen != turnGen) return;
                     ShriAccessibilityService a2 =
                             ShriAccessibilityService.instance;
                     if (a2 == null) return;
-                    String line = ans == null ? ""
-                            : ans.trim().split("\n")[0].trim()
-                                    .replaceAll("[*_`#]+", "").trim();
+                    String line = ScreenAgentBrain.cleanStep(ans);
                     String up = line.toUpperCase(Locale.ROOT);
                     try {
                         if (up.startsWith("TAP")) {
@@ -8488,12 +8650,57 @@ public class MainActivity extends Activity {
                                         + "boliye.", true);
                                 return;
                             }
+                            int risk = ScreenAgentBrain.risk(
+                                    expect, goal);
+                            boolean bossConfirmed = goal.equals(
+                                    screenRiskConfirmedGoal)
+                                    && System.currentTimeMillis()
+                                        - screenRiskConfirmedAt < 120_000;
+                            if (risk == ScreenAgentBrain.ASK
+                                    && bossConfirmed)
+                                risk = ScreenAgentBrain.SAFE;
+                            if (risk != ScreenAgentBrain.SAFE) {
+                                if (risk == ScreenAgentBrain.ASK) {
+                                    pendingFuzzyLabel = expect;
+                                    pendingFuzzyAt =
+                                            System.currentTimeMillis();
+                                    pendingFuzzyAction = () -> {
+                                        screenRiskConfirmedGoal = goal;
+                                        screenRiskConfirmedAt =
+                                                System.currentTimeMillis();
+                                        addMsg(false,
+                                                screenAgent(goal), true);
+                                    };
+                                }
+                                addMsg(false, risk
+                                        == ScreenAgentBrain.BLOCK
+                                        ? "Boss, ye aap khud kar dijiye, "
+                                            + "main nahi karungi."
+                                        : "Boss, '" + expect
+                                            + "' dabau? Haan bolo to "
+                                            + "kar dungi.", true);
+                                return;
+                            }
+                            // Chhoone se pehle live screen dobara:
+                            // button ab bhi wahi hai na (v7.22).
+                            boolean stillThere = false;
+                            for (String e2 : a2.screenElements())
+                                if (e2.toLowerCase(Locale.ROOT)
+                                        .contains(expect.toLowerCase(
+                                                Locale.ROOT)))
+                                    stillThere = true;
+                            if (!stillThere) {
+                                ui.postDelayed(step[0], 600);
+                                return;
+                            }
                             tappedKeys.add(tapKey);
                             history.append("TAP ").append(idx)
                                     .append(" ").append(expect)
                                     .append("\n");
                             if (a2.tapElementByIndex(idx, expect,
-                                    goal)) {
+                                    bossConfirmed
+                                            ? goal + " " + expect
+                                            : goal)) {
                                 ui.postDelayed(step[0], 1000);
                                 return;
                             }
@@ -8507,8 +8714,42 @@ public class MainActivity extends Activity {
                             ui.postDelayed(step[0], 800);
                             return;
                         }
+                        if (up.startsWith("OPEN")) {
+                            String app = line.substring(4).trim();
+                            history.append("OPEN ").append(app)
+                                    .append("\n");
+                            if (openAppByName(app)) {
+                                ui.postDelayed(step[0], 1400);
+                                return;
+                            }
+                            addMsg(false, "Boss, '" + app
+                                    + "' app nahi mili.", true);
+                            return;
+                        }
+                        if (up.startsWith("ASK")) {
+                            String q = line.substring(3).trim();
+                            pendingFuzzyLabel = goal;
+                            pendingFuzzyAt =
+                                    System.currentTimeMillis();
+                            pendingFuzzyAction = () -> {
+                                screenRiskConfirmedGoal = goal;
+                                screenRiskConfirmedAt =
+                                        System.currentTimeMillis();
+                                addMsg(false, screenAgent(goal), true);
+                            };
+                            addMsg(false, q.isEmpty()
+                                    ? "Boss, ye karun?" : q, true);
+                            return;
+                        }
                         if (up.startsWith("TYPE")) {
                             String text = line.substring(4).trim();
+                            if (ScreenAgentBrain.typeRisk(text, goal)
+                                    == ScreenAgentBrain.BLOCK) {
+                                addMsg(false, "Boss, password/OTP "
+                                        + "aap khud type kar dijiye.",
+                                        true);
+                                return;
+                            }
                             history.append("TYPE ").append(text)
                                     .append("\n");
                             a2.typeText(text);
@@ -8529,6 +8770,18 @@ public class MainActivity extends Activity {
                             return;
                         }
                         if (up.startsWith("DONE")) {
+                            // Dimag DONE bole par screen na mane
+                            // to ek baar aur check, jhooth nahi.
+                            java.util.List<String> nowEls =
+                                    a2.screenElements();
+                            if (ScreenAgentBrain.verifiable(goal)
+                                    && !ScreenAgentBrain.verifyDone(
+                                            goal, nowEls)
+                                    && doneChecks[0]++ < 1) {
+                                history.append("DONE-UNVERIFIED\n");
+                                ui.postDelayed(step[0], 900);
+                                return;
+                            }
                             String msg = line.substring(4).trim();
                             addMsg(false, msg.isEmpty()
                                     ? "Ho gaya Boss ✅" : msg, true);
@@ -9259,6 +9512,18 @@ public class MainActivity extends Activity {
         if (ShriAccessibilityService.instance == null
                 && !accessibilityOn())
             return needAccess();
+        // Chain wala onDone ek hi baar chalega, kaam khatm par.
+        final Runnable chainDone = pendingChainDone;
+        final boolean[] chainRan = {false};
+        final Runnable done = chainDone == null ? null : () -> {
+            if (!chainRan[0]) { chainRan[0] = true; chainDone.run(); }
+        };
+        if (done != null) {
+            chainDeferred = true;
+            // Profile/search kahin atak jaye to chain hamesha
+            // ke liye na ruke.
+            ui.postDelayed(done, 40000);
+        }
         // Naam ke saath Instagram/Facebook: profile kholo, phir
         // reel/post kholkar wahi kaam karo.
         if (!name.isEmpty() && (appKey.equals("instagram")
@@ -9269,7 +9534,7 @@ public class MainActivity extends Activity {
                     reel || post || verb.equals("like")
                             || verb.equals("save")
                             || verb.equals("comment"),
-                    true, name, text);
+                    true, name, text, done);
             return appKey.equals("facebook")
                     ? facebookProfile(name, "", after)
                     : instagramProfile(name, "", after);
@@ -9277,15 +9542,17 @@ public class MainActivity extends Activity {
         // Naam ke saath YouTube video like/dislike.
         if (!name.isEmpty() && a.startsWith("video_")) {
             String msg = youtubeSearch(name + " video", true, "");
-            screenStep(verb, appKey, false, false, name, text);
+            screenStep(verb, appKey, false, false, name, text, done);
             return msg + " " + cap(verb) + " bhi kar dungi Boss.";
         }
         // Shorts like/dislike: shorts kholo, phir button dabao.
         if (shortsAct) {
             if (!openYouTubeOnly(
-                    "https://www.youtube.com/shorts"))
+                    "https://www.youtube.com/shorts")) {
+                if (done != null) done.run();
                 return "Boss, YouTube app nahi khula.";
-            screenStep(verb, "youtube", true, false, name, text);
+            }
+            screenStep(verb, "youtube", true, false, name, text, done);
             return "Shorts par " + verb + " kar rahi hoon Boss…";
         }
         // App bola hai to wahi saamne lao; na bola ho to khuli
@@ -9297,7 +9564,7 @@ public class MainActivity extends Activity {
         } else {
             bringContextFront(brain.contextPkg());
         }
-        screenStep(verb, appKey, reel, false, name, text);
+        screenStep(verb, appKey, reel, false, name, text, done);
         return switch (verb) {
             case "like" -> "Like kar rahi hoon Boss…";
             case "dislike" -> "Dislike kar rahi hoon Boss…";
@@ -9315,20 +9582,31 @@ public class MainActivity extends Activity {
      *  haalat badli confirm karo, tabhi safal bolo. */
     private void screenStep(String verb, String appKey, boolean reel,
                             boolean profileGrid, String name,
-                            String text) {
+                            String text, Runnable onDone) {
         final int gen = turnGen;
+        final int myGen = ++screenStepGen;
+        final boolean[] finished = {false};
+        final Runnable finish = () -> {
+            if (!finished[0]) {
+                finished[0] = true;
+                if (onDone != null) onDone.run();
+            }
+        };
         final long t0 = System.currentTimeMillis();
         final int[] phase = {reel ? 0 : 1};
         final boolean[] clicked = {false};
         final boolean[] retried = {false};
         final Runnable[] step = new Runnable[1];
         step[0] = () -> {
-            if (gen != turnGen) return;
+            // Naya turn ya naya screen kaam aa gaya: purana
+            // chup-chaap band, ulta message kabhi nahi.
+            if (gen != turnGen || myGen != screenStepGen) return;
             ShriAccessibilityService svc =
                     ShriAccessibilityService.instance;
             if (svc == null) {
                 if (!accessibilityOn()) {
                     addMsg(false, needAccess(), true);
+                    finish.run();
                     return;
                 }
                 if (System.currentTimeMillis() - t0 < 20000) {
@@ -9337,6 +9615,7 @@ public class MainActivity extends Activity {
                 }
                 addMsg(false, "Boss, Accessibility ON hai par service "
                         + "judi nahi — thodi der me phir bolo.", true);
+                finish.run();
                 return;
             }
             try {
@@ -9353,9 +9632,22 @@ public class MainActivity extends Activity {
                         return;
                     }
                 } else if (phase[0] == 0) {
+                    // Reel/post pehle se khuli hai (like/save
+                    // button dikh raha hai): dobara kholne ki
+                    // koshish hi ulta message laati thi (v7.21).
+                    if (!profileGrid
+                            && (verb.equals("like")
+                                || verb.equals("dislike")
+                                || verb.equals("save"))
+                            && svc.screenButtonState(verb) != 0) {
+                        phase[0] = 1;
+                        ui.postDelayed(step[0], 150);
+                        return;
+                    }
                     if (svc.clickReelItem(profileGrid) == 1) {
                         if (verb.equals("open")) {
                             addMsg(false, "Reel khol di Boss ✅", true);
+                            finish.run();
                             return;
                         }
                         phase[0] = 1;
@@ -9374,6 +9666,7 @@ public class MainActivity extends Activity {
                                 : "Boss, pehle se "
                                         + verb
                                         + " kar rakha hai ✅", true);
+                        finish.run();
                         return;
                     }
                     if (st == 1 && !clicked[0]) {
@@ -9403,6 +9696,7 @@ public class MainActivity extends Activity {
                         if (svc.clickCommentPost()) {
                             addMsg(false, "Ho gaya Boss ✅ Comment "
                                     + "kar diya: " + text, true);
+                            finish.run();
                             return;
                         }
                     }
@@ -9422,6 +9716,7 @@ public class MainActivity extends Activity {
                                 addMsg(false, "Ho gaya Boss ✅ '"
                                         + name + "' ko share kar diya.",
                                         true);
+                                finish.run();
                                 return;
                             }
                             // Kuch app naam dabate hi bhej dete hain.
@@ -9430,6 +9725,7 @@ public class MainActivity extends Activity {
                                         + "' ko chun liya — Send dikhe "
                                         + "to dabana hoga, screen dekh lo.",
                                         true);
+                                finish.run();
                                 return;
                             }
                         }
@@ -9439,6 +9735,7 @@ public class MainActivity extends Activity {
                                 addMsg(false, "Share khol diya Boss ✅ "
                                         + "Kisko bhejun? Naam boliye.",
                                         true);
+                                finish.run();
                                 return;
                             }
                             phase[0] = 2;
@@ -9455,12 +9752,14 @@ public class MainActivity extends Activity {
                         if (svc.clickShareSend()) {
                             addMsg(false, "Ho gaya Boss ✅ '" + name
                                     + "' ko share kar diya.", true);
+                            finish.run();
                             return;
                         }
                     }
                 } else if (verb.equals("open")) {
                     // Reel phase upar hi ho gaya hoga
                     addMsg(false, "Reel khol di Boss ✅", true);
+                    finish.run();
                     return;
                 } else if (verb.equals("story")
                         || verb.equals("shorts")) {
@@ -9472,6 +9771,7 @@ public class MainActivity extends Activity {
                         addMsg(false, verb.equals("story")
                                 ? "Story khol di Boss ✅"
                                 : "Shorts khol diye Boss ✅", true);
+                        finish.run();
                         return;
                     }
                 }
@@ -9490,6 +9790,7 @@ public class MainActivity extends Activity {
             addMsg(false, "Boss, " + what + " nahi ho paya — screen "
                     + "par woh button nahi mila. Dobara boliye ya "
                     + "screen dekh lo.", true);
+            finish.run();
         };
         ui.postDelayed(step[0], 200);
     }

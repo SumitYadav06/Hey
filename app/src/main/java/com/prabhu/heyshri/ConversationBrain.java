@@ -129,10 +129,37 @@ public final class ConversationBrain {
         String[] c = contextApp();
         return c == null ? "" : c[1];
     }
+    // ---- reply-context (v7.22): swipe/long-press quote + aadha
+    //      command. Quote ek turn ke liye, phir context me rahega
+    //      taaki dimag dono milakar samjhe. ----
+    private String replyQuote = "";
+    private boolean replyQuoteFromUser = true;
+    private String lastQuoteContext = "";
+    private String incompleteFragment = "";
+    private long incompleteAt = 0;
+    public void setReplyQuote(String text, boolean fromUser) {
+        replyQuote = text == null ? "" : text.trim();
+        replyQuoteFromUser = fromUser;
+    }
+    public String peekReplyQuote() { return replyQuote; }
+    public boolean peekReplyQuoteFromUser() { return replyQuoteFromUser; }
+    public void clearReplyQuote() { replyQuote = ""; }
+    /** Quote + ab wali baat jodkar poora matlab; quote kharch ho
+     *  jata hai par uska context dimag ke liye bacha rehta hai. */
+    public String combineReply(String raw) {
+        String q = replyQuote;
+        boolean fromUser = replyQuoteFromUser;
+        replyQuote = "";
+        if (q.isEmpty()) return raw;
+        lastQuoteContext = ReplyContext.contextForBrain(q, fromUser);
+        return ReplyContext.combine(q, raw);
+    }
+
     /** Dimag (Gemini) ko context: khuli app + pichhle 2-3 command. */
     public String contextSummary() {
         prune();
         StringBuilder sb = new StringBuilder();
+        if (!lastQuoteContext.isEmpty()) sb.append(lastQuoteContext);
         String[] c = contextApp();
         if (c != null) sb.append("Abhi khuli app: ").append(c[0])
                 .append(" — Boss ka aage ka command isi app ke andar "
@@ -277,6 +304,7 @@ public final class ConversationBrain {
         try { turns.clear(); } catch (Throwable ignored) {}
         clearPending();
         lastSongQuery = ""; lastPickedName = ""; lastCategory = ""; lastSongTime = 0; songVariant = 0;
+        replyQuote = ""; lastQuoteContext = ""; incompleteFragment = "";
     }
     public String pendingKind() { prune(); return pending; }
     public void clearPending() {
@@ -465,8 +493,26 @@ public final class ConversationBrain {
     }
 
     public CommandParser.Result process(String raw, String assistantName) {
-        CommandParser.Result res = processInner(raw, assistantName);
-        remember(raw, res);
+        // Aadha command pehle, baaki ab (v7.22): "instagram par
+        // modi ko" ke baad "follow kar do" — dono jodkar samjho.
+        // Poora naya command aaye to purana tukda chhod do.
+        String effective = raw;
+        if (!incompleteFragment.isEmpty()
+                && now() - incompleteAt < 2L * 60L * 1000L
+                && ReplyContext.isFragment(raw)) {
+            effective = ReplyContext.combine(incompleteFragment, raw);
+            incompleteFragment = "";
+        } else if (!ReplyContext.isFragment(raw)) {
+            incompleteFragment = "";
+        }
+        CommandParser.Result res = processInner(effective, assistantName);
+        if (ReplyContext.isIncomplete(effective)
+                && (res.action.equals("UNKNOWN")
+                    || res.action.equals("ASK"))) {
+            incompleteFragment = effective.trim();
+            incompleteAt = now();
+        }
+        remember(effective, res);
         return res;
     }
     private CommandParser.Result processInner(String raw, String assistantName) {
@@ -600,6 +646,37 @@ public final class ConversationBrain {
         // ---- pichli baat se hint/reference samjho ----
         CommandParser.Result hinted = resolveHint(raw, s, name);
         if (hinted != null) return hinted;
+
+        // ---- "ha/haan" par pichla kaam (v7.22 screenshot):
+        // gana offer kiya tha, Boss ne "ha" bola, jawab
+        // "Ji Boss kya karun" aaya — galat. Haan matlab wahi
+        // kaam karo jo abhi bola/offer kiya tha. ----
+        if (s.matches("ha|haan|han|yes|ji|ok|okay|kar do|"
+                + "chala do|laga do|theek hai|हाँ|हां|जी")) {
+            Turn last = lastTurn();
+            String lastReply = last == null ? ""
+                    : last.reply.toLowerCase(Locale.ROOT);
+            if (lastReply.contains("gana") || lastReply.contains("song")
+                    || lastReply.contains("गाना"))
+                return pickSong(SongPicker.LOFI);
+            if (lastReply.contains("joke"))
+                return r("JOKE", "", "", "");
+            if (lastReply.contains("shayari"))
+                return r("SHAYARI", "", "", "");
+            if (lastReply.contains("profile khol"))
+                return r("OWNER_PROFILE_OPEN", OWNER_PROFILE_URL,
+                        "", "");
+            // Pichla asal command adhura/fail tha to wahi dohrao.
+            if (last != null && !last.user.trim().isEmpty()
+                    && !last.user.trim().equalsIgnoreCase(raw.trim())
+                    && (last.failed || lastReply.contains("?")
+                        || lastReply.contains("kar dun")
+                        || lastReply.contains("chala dun"))
+                    && isStrongCommand(
+                            CommandParser.parse(last.user)))
+                return decorate(CommandParser.parse(last.user),
+                        last.user, name);
+        }
 
         // ---- baatcheet ----
         CommandParser.Result chatReply = smallTalk(s, name);
@@ -1171,8 +1248,12 @@ public final class ConversationBrain {
                 clearPending();
                 if (has(s, "joke")) return r("JOKE", "", "", "");
                 if (has(s, "shayari")) return r("SHAYARI", "", "", "");
-                if (has(s, "haan", "gana", "song", "chalao", "sunao")) {
-                    if (has(s, "sukoon") || s.equals("haan"))
+                if (has(s, "haan", "ha", "han", "yes", "ok", "ji",
+                        "gana", "song", "chalao", "sunao",
+                        "chala do", "laga do", "kar do")) {
+                    if (has(s, "sukoon") || s.equals("haan")
+                            || s.equals("ha") || s.equals("han")
+                            || s.equals("yes") || s.equals("ji"))
                         return pickSong(SongPicker.LOFI);
                     CommandParser.Result picked = typeSong(raw);
                     if (picked != null) return picked;

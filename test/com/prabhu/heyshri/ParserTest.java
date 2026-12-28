@@ -2365,7 +2365,7 @@ public class ParserTest {
         checkExact("technical guruji ka channel kholo","YOUTUBE_CHANNEL","technical guruji","");
         check("youtube par tseries ka channel kholo","YOUTUBE_CHANNEL","tseries");
         check("g18 channel kholo","UNKNOWN",null); // context brain dega
-        check("post save kar lo","SCREEN_ACTION","save");
+        check("post save kar lo","SCREEN_ACTION","post_save");
         check("story kholo","SCREEN_ACTION","story_open");
         check("instagram story dekho","SCREEN_ACTION","story_open");
         check("shorts chalao","SCREEN_ACTION","shorts_open");
@@ -3143,8 +3143,8 @@ public class ParserTest {
             pass++; System.out.println("PASS  ssml wrap/strip/prosody");
         } else { fail++; System.out.println("FAIL  ssml logic"); }
 
-        // v7.18 extra free dimag: provider list + parse
-        if (BrainProviders.ALL.length == 7
+        // v7.21 sirf Groq dimag: provider list + parse
+        if (BrainProviders.ALL.length == 1
                 && BrainProviders.ALL[0].id.equals("groq")
                 && BrainProviders.parseContent(
                     "{\"choices\":[{\"message\":{\"role\":\"assistant\","
@@ -3177,6 +3177,158 @@ public class ParserTest {
                 && BrainProviders.keyResult(-1, "Groq").contains("net")) {
             pass++; System.out.println("PASS  groq key saaf natija");
         } else { fail++; System.out.println("FAIL  groq key natija"); }
+
+
+        // v7.21 screenshot: "reel play karo aur like karo" EK kaam
+        checkExact("reel play karo aur like karo","SCREEN_ACTION","reel_like","instagram");
+        checkExact("reel chalao aur like karo","SCREEN_ACTION","reel_like","instagram");
+        checkExact("reel kholo aur like kar do","SCREEN_ACTION","reel_like","instagram");
+        checkExact("reel play karo phir like karo","SCREEN_ACTION","reel_like","instagram");
+        check("modi ki reel chalao aur like karo","SCREEN_ACTION","reel_like|instagram|modi");
+        checkExact("shorts chalao aur like karo","SCREEN_ACTION","shorts_like","youtube");
+        checkExact("shorts kholo aur dislike karo","SCREEN_ACTION","shorts_dislike","youtube");
+        checkExact("post kholo aur save karo","SCREEN_ACTION","post_save","");
+        checkExact("reel ko like karna hai","SCREEN_ACTION","reel_like","instagram");
+        check("reel band karo","STOP_CONTEXT",null);
+        check("video roko","STOP_CONTEXT",null);
+        check("mood kaisa hai","HOW_ARE_YOU",null);
+        check("sikka uchhalo","COIN",null);
+        check("paasa phenko","DICE",null);
+        check("15 ka table sunao","CALC_RESULT","15, 30");
+        check("notification dikhao","NOTIFICATION_PANEL",null);
+        check("call record karo","CHAT",null);
+        check("ram kitni hai","STORAGE",null);
+        // Ek kaam ya do kaam — splitter ka faisla
+        String[][] singleCases = {
+            {"reel play karo aur like karo","1"},
+            {"reel chalao phir like karo","1"},
+            {"instagram kholo aur reel like karo","1"},
+            {"modi ki reel chalao aur like karo","1"},
+            {"shorts chalao aur like karo","1"},
+            {"post kholo aur save karo","1"},
+            {"reel kholo aur comment karo nice","1"},
+            {"reel like karo aur share karo","0"},
+            {"like karo aur share karo","0"},
+            {"torch chalao aur gana chalao","0"},
+            {"reel kholo aur torch chalao","0"},
+            {"youtube kholo aur torch chalao","0"},
+        };
+        for (String[] c : singleCases) {
+            boolean got = CommandParser.isSingleScreenJob(c[0]);
+            if (got == c[1].equals("1")) { pass++;
+                System.out.println("PASS  single "+c[0]+" -> "+got); }
+            else { fail++;
+                System.out.println("FAIL  single "+c[0]+" -> "+got); }
+        }
+        // Naam x kaam: har naam par wahi kaam (A-to-Z)
+        String[] v721names = {"modi","rahul","priya","arjun","sneha",
+            "rohit","kavita","aman","neha","vikas","pooja","karan",
+            "anjali","suraj","deepak","rani","mohan","seema","raj",
+            "geeta"};
+        for (String n : v721names) {
+            check(n+" ki reel chalao aur like karo","SCREEN_ACTION",
+                    "reel_like|instagram|"+n);
+            check(n+" ki reel kholo","SCREEN_ACTION",
+                    "reel_open|instagram|"+n);
+            check(n+" ki post save karo","SCREEN_ACTION",
+                    "post_save||"+n);
+            check(n+" ko follow karo","INSTAGRAM_PROFILE",n);
+        }
+        // App kholo har tarike se
+        String[][] v721apps = {
+            {"youtube","com.google.android.youtube"},
+            {"whatsapp","com.whatsapp"},
+            {"instagram","com.instagram.android"},
+            {"telegram","org.telegram.messenger"},
+            {"chrome","com.android.chrome"},
+        };
+        for (String[] ap : v721apps) {
+            check(ap[0]+" kholo","OPEN_APP",ap[1]);
+            check("open "+ap[0],"OPEN_APP",null);
+            check(ap[0]+" open karo","OPEN_APP",null);
+            check(ap[0]+" chalao","OPEN_APP",null);
+        }
+
+
+        // v7.21 raat-bhar round: naye jumle
+        check("share kar do papa ko","SCREEN_ACTION","share||papa");
+        check("birthday wish bhejo rahul ko","WHATSAPP_MESSAGE","rahul|birthday wish|compose");
+        check("sorry wala message bhejo papa ko","WHATSAPP_MESSAGE","papa|sorry|compose");
+        check("thank you bol do papa ko","WHATSAPP_MESSAGE","papa|thank you|compose");
+        check("call reject karo","END_CALL",null);
+        check("date batao","DATE",null);
+        check("owner ki id do","OWNER_INFO",null);
+        check("apna whatsapp number do","OWNER_CONTACT",null);
+        check("earbuds connect karo","SETTINGS_SHORTCUT","bluetooth");
+        check("zor se bolo","VOICE_PANEL",null);
+        check("so jao","GOOD_NIGHT",null);
+        check("रील चलाओ और लाइक करो","SCREEN_ACTION","reel_like");
+        check("शॉर्ट्स चलाओ और लाइक करो","SCREEN_ACTION","shorts_like");
+
+
+        // v7.22 reply-context: quote + aadha command
+        String[][] replyCases = {
+            {"reel play karo","aur like karo","reel play karo aur like karo"},
+            {"Modi ka instagram","usko follow kar do","modi ko follow kar do"},
+            {"instagram par modi ko","follow kar do","instagram par modi ko follow kar do"},
+            {"modi ki reel","like kar do","modi ki reel like kar do"},
+            {"Kaun sa gana sunna hai?","kesariya","kesariya gana chalao"},
+            {"papa ko message","hi bhej do","papa ko message hi bhej do"},
+            {"torch chalao","youtube kholo","youtube kholo"},
+        };
+        for (String[] c : replyCases) {
+            String got = ReplyContext.combine(c[0], c[1]);
+            if (got.equals(c[2])) { pass++;
+                System.out.println("PASS  reply "+c[0]+" + "+c[1]+" -> "+got); }
+            else { fail++;
+                System.out.println("FAIL  reply "+c[0]+" + "+c[1]+" -> "+got+" (expected "+c[2]+")"); }
+        }
+        // Aadha command, phir baaki (bina quote)
+        ConversationBrain rb22 = new ConversationBrain();
+        checkBrain(rb22,"instagram par modi ko","UNKNOWN",null);
+        checkBrain(rb22,"follow kar do","INSTAGRAM_PROFILE","modi");
+        // Quote brain se
+        ConversationBrain qb = new ConversationBrain();
+        qb.setReplyQuote("reel play karo", true);
+        String combined = qb.combineReply("aur like karo");
+        if (combined.equals("reel play karo aur like karo")
+                && qb.contextSummary().contains("reel play karo")) { pass++;
+            System.out.println("PASS  quote-brain -> "+combined); }
+        else { fail++; System.out.println("FAIL  quote-brain -> "+combined); }
+        // "ha" par gana (screenshot fix)
+        ConversationBrain hb = new ConversationBrain();
+        checkBrain(hb,"bore ho raha hai","CHAT","gana");
+        checkBrain(hb,"ha","YOUTUBE_SEARCH","laga rahi hoon");
+        ConversationBrain hb2 = new ConversationBrain();
+        checkBrain(hb2,"mood kharab hai","CHAT","gana");
+        checkBrain(hb2,"ha","YOUTUBE_SEARCH","laga rahi hoon");
+        // Screen-agent safety/verify (OpenPhoneUse tareeka, apna code)
+        Object[][] riskCases = {
+            {"like", ScreenAgentBrain.SAFE},
+            {"pay now", ScreenAgentBrain.ASK},
+            {"delete", ScreenAgentBrain.ASK},
+            {"send", ScreenAgentBrain.ASK},
+            {"password", ScreenAgentBrain.BLOCK},
+            {"otp", ScreenAgentBrain.BLOCK},
+        };
+        for (Object[] c : riskCases) {
+            int got = ScreenAgentBrain.risk((String) c[0], "ye karo");
+            if (got == (Integer) c[1]) { pass++;
+                System.out.println("PASS  risk "+c[0]+" -> "+got); }
+            else { fail++;
+                System.out.println("FAIL  risk "+c[0]+" -> "+got); }
+        }
+        java.util.List<String> els = java.util.Arrays.asList(
+                "1. [tap] subscribed", "2. [tap] following");
+        if (ScreenAgentBrain.verifyDone("channel subscribe karo", els)
+                && ScreenAgentBrain.verifyDone("modi ko follow karo", els)
+                && !ScreenAgentBrain.verifyDone("reel like karo", els)) { pass++;
+            System.out.println("PASS  verifyDone"); }
+        else { fail++; System.out.println("FAIL  verifyDone"); }
+        if (ScreenAgentBrain.cleanStep("soch raha\nTAP 3").equals("TAP 3")
+                && ScreenAgentBrain.stuck(java.util.Arrays.asList("a","a","a"))) { pass++;
+            System.out.println("PASS  cleanStep/stuck"); }
+        else { fail++; System.out.println("FAIL  cleanStep/stuck"); }
 
         System.out.println("\nRESULT: "+pass+" passed, "+fail+" failed");
         if(fail>0) System.exit(1);

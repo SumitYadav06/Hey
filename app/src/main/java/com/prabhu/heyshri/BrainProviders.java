@@ -1,10 +1,8 @@
 package com.prabhu.heyshri;
 
-/** Extra free dimag (v7.18): Gemini ke baad dusre free provider,
- *  sab Boss ki apni key se. Limit lage to agla khud chalega —
- *  kam kare par achha kare. Sab OpenAI-compatible chat API hain,
- *  koi copy/reverse code nahi, sirf unki public API.
- *  Kram quality ke hisaab se: bada model pehle. */
+/** Dimag (v7.21): sirf sabse zyada working API rakhe hain —
+ *  Gemini (alag) + Groq yahan, Cartesia awaaz ke liye.
+ *  Baaki provider hata diye, jagah kam, confusion kam. */
 final class BrainProviders {
     private BrainProviders() {}
 
@@ -23,30 +21,6 @@ final class BrainProviders {
             "https://api.groq.com/openai/v1/chat/completions",
             "llama-3.3-70b-versatile",
             "https://console.groq.com/keys"),
-        new Provider("cerebras", "Cerebras",
-            "https://api.cerebras.ai/v1/chat/completions",
-            "llama-3.3-70b",
-            "https://cloud.cerebras.ai"),
-        new Provider("openrouter", "OpenRouter",
-            "https://openrouter.ai/api/v1/chat/completions",
-            "meta-llama/llama-3.3-70b-instruct:free",
-            "https://openrouter.ai/keys"),
-        new Provider("mistral", "Mistral",
-            "https://api.mistral.ai/v1/chat/completions",
-            "mistral-small-latest",
-            "https://console.mistral.ai/api-keys"),
-        new Provider("sambanova", "SambaNova",
-            "https://api.sambanova.ai/v1/chat/completions",
-            "Meta-Llama-3.3-70B-Instruct",
-            "https://cloud.sambanova.ai/apis"),
-        new Provider("githubmodels", "GitHub Models",
-            "https://models.github.ai/inference/chat/completions",
-            "openai/gpt-4o-mini",
-            "https://github.com/settings/tokens"),
-        new Provider("huggingface", "HuggingFace",
-            "https://router.huggingface.co/v1/chat/completions",
-            "meta-llama/Llama-3.3-70B-Instruct",
-            "https://huggingface.co/settings/tokens"),
     };
 
     /** Groq key gsk_ se shuru hoti hai (v7.19). */

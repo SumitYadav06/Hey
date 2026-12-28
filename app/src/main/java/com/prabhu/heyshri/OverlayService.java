@@ -1163,51 +1163,51 @@ public class OverlayService extends Service {
             ShriAccessibilityService acc = ShriAccessibilityService.instance;
             switch (r.action) {
                 case "TYPE_TEXT":
-                    if (acc == null) return needAccess();
+                    if (acc == null) return needAccess(cmd);
                     return acc.typeText(r.arg)
                             ? "Likh diya Boss: " + r.arg
                             : "Boss, likhne wala box nahi mila. Chat kholkar dabaiye.";
                 case "SEND_NOW":
-                    if (acc == null) return needAccess();
+                    if (acc == null) return needAccess(cmd);
                     return acc.clickSendButton()
                             ? "Bhej diya Boss ✅"
                             : "Boss, Send button nahi mila. Chat khuli hai na?";
                 case "OPEN_CHAT":
-                    if (acc == null) return needAccess();
+                    if (acc == null) return needAccess(cmd);
                     if (r.arg.trim().isEmpty())
                         return "Boss, kiski chat kholun? Naam boliye.";
                     return acc.clickText(r.arg.trim())
                             ? cap(r.arg.trim()) + " ki chat khol di Boss."
                             : "Boss, '" + r.arg.trim() + "' screen par nahi mila.";
                 case "CLICK_TEXT":
-                    if (acc == null) return needAccess();
+                    if (acc == null) return needAccess(cmd);
                     return acc.clickText(r.arg)
                             ? "Click kar diya Boss: " + r.arg
                             : "Boss, '" + r.arg + "' screen par nahi mila.";
                 case "BACK":
                     return acc != null && acc.back()
-                            ? "Back kar diya Boss." : needAccess();
+                            ? "Back kar diya Boss." : needAccess(cmd);
                 case "HOME":
                     return acc != null && acc.home()
-                            ? "Home par aa gaye Boss." : needAccess();
+                            ? "Home par aa gaye Boss." : needAccess(cmd);
                 case "RECENTS":
                     return acc != null && acc.recents()
-                            ? "Recent apps khol diye Boss." : needAccess();
+                            ? "Recent apps khol diye Boss." : needAccess(cmd);
                 case "SCROLL":
                     return acc != null && acc.swipe(r.arg.equals("down"))
-                            ? "Scroll kar diya Boss." : needAccess();
+                            ? "Scroll kar diya Boss." : needAccess(cmd);
                 case "LOCK":
                     return acc != null && acc.lock()
-                            ? "Phone lock kar diya Boss." : needAccess();
+                            ? "Phone lock kar diya Boss." : needAccess(cmd);
                 case "SCREENSHOT":
                     return acc != null && acc.screenshot()
-                            ? "Screenshot le liya Boss." : needAccess();
+                            ? "Screenshot le liya Boss." : needAccess(cmd);
                 case "NOTIFICATION_PANEL":
                     return acc != null && acc.notifications()
-                            ? "Panel khol diya Boss." : needAccess();
+                            ? "Panel khol diya Boss." : needAccess(cmd);
                 case "SCREEN_READ":
                 case "SCREEN_ASK": {
-                    if (acc == null) return needAccess();
+                    if (acc == null) return needAccess(cmd);
                     String t = acc.readScreen();
                     if (t == null || t.trim().isEmpty())
                         return "Screen par kuch padhne ko nahi mila Boss.";
@@ -1301,10 +1301,24 @@ public class OverlayService extends Service {
         }
     }
 
-    private String needAccess() {
-        if (ShriAccessibilityService.enabledInSettings(this))
-            return "Boss, Accessibility ON hai, service jud rahi hai — "
-                    + "ek pal me dobara bolo.";
+    private String needAccess(String cmd) {
+        if (ShriAccessibilityService.enabledInSettings(this)) {
+            // ON hai to koi message nahi — judte hi kaam khud
+            // hoga, dobara bolna nahi padega (v7.22).
+            final long t0 = System.currentTimeMillis();
+            final Runnable[] poll = new Runnable[1];
+            poll[0] = () -> {
+                if (ShriAccessibilityService.instance != null) {
+                    String r = executeLocal(cmd);
+                    if (r != null) speakReply(r);
+                    return;
+                }
+                if (System.currentTimeMillis() - t0 < 5 * 60_000L)
+                    ui.postDelayed(poll[0], 300);
+            };
+            ui.postDelayed(poll[0], 300);
+            return "Kar rahi hoon Boss…";
+        }
         try {
             Intent i = new Intent(
                     android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS);

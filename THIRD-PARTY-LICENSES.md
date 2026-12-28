@@ -19,7 +19,15 @@ Baaki saara code is app ka apna original code hai.
 Gemini/Cartesia sirf user ki apni key se chalte hain,
 koi key app me bandhi nahi hai.
 
-## Extra free dimag APIs (v7.18, optional, Boss ki apni key)
-Groq, Cerebras, OpenRouter, Mistral, SambaNova, GitHub Models,
-HuggingFace — sirf unki public OpenAI-compatible API call hoti
-hai, koi code copy nahi. Key sirf phone me rehti hai.
+## Dimag/awaaz APIs (optional, Boss ki apni key)
+Sirf Gemini + Groq (dimag) aur Cartesia (awaaz) — sirf unki
+public API call hoti hai, koi code copy nahi. Key sirf phone
+me rehti hai.
+
+## Screen-agent tareeka (v7.22)
+OpenPhoneUse (github.com/joungminsung/OpenPhoneUse) — MIT License.
+Uske public README ke tareeke se prerna li hai: screen padho, ek
+kadam chuno, chhoone se pehle live screen dobara padho,
+payment/delete/send par pehle poochho, password user khud type
+kare, natija verify karo. Code copy nahi kiya — saara code is
+app ka apna original code hai (ScreenAgentBrain.java).

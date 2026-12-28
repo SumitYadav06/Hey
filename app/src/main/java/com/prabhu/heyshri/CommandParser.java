@@ -1158,6 +1158,20 @@ public final class CommandParser {
             }
         }
         {
+            java.util.regex.Matcher bm = java.util.regex.Pattern.compile(
+                "^(birthday wish|janamdin ki badhai|badhai|shubhkamnaye|"
+                + "sorry|maafi|thank you|dhanyavaad|shukriya|"
+                + "kuch achha sa)(?: wala| wali)?"
+                + "(?: message|sms)? (?:bhejo|bhej do|bolo|bol do|"
+                + "keh do|karo|kar do|do) (.+?) ko$").matcher(s);
+            if (bm.matches()) {
+                String who = cleanWho(bm.group(2));
+                if (!who.isEmpty() && who.split(" ").length <= 7)
+                    return r(sms && !wa ? "SMS_TO" : "WHATSAPP_MESSAGE",
+                            who, bm.group(1), "compose");
+            }
+        }
+        {
             java.util.regex.Matcher tm = java.util.regex.Pattern.compile(
                 "^(mere nature ke bare me|mere bare me|apne bare me|"
                 + "nature ke bare me) (.+?) ko (?:message|sms) "
@@ -1818,6 +1832,11 @@ public final class CommandParser {
             }
         }
 
+        // "reel band karo / video roko" jo chal raha hai wahi band
+        if (hasWord(s, "reel", "reels", "video", "shorts")
+                && has(s, "band karo", "band kar do", "roko",
+                        "rok do", "stop karo", "pause karo"))
+            return r("STOP_CONTEXT");
         if (s.equals("stop") || s.equals("bas karo")
                 || s.equals("ruk jao") || s.equals("ruko")
                 || s.equals("bas itna hi") || s.equals("bas itna")
@@ -1887,7 +1906,7 @@ public final class CommandParser {
                 "awaaz badlo", "voice badlo", "awaaz change", "voice change")
                 || ((hasWord(s, "awaaz") || hasWord(s, "voice"))
                     && has(s, "kholo", "open", "badlo", "settings", "setting", "panel"))
-                || has(s, "dheere bolo", "tez bolo", "hindi me bolo",
+                || has(s, "dheere bolo", "tez bolo", "zor se bolo", "hindi me bolo",
                         "english me bolo", "hindi mein bolo",
                         "english mein bolo", "language badlo",
                         "bhasha badlo"))
@@ -2028,6 +2047,11 @@ public final class CommandParser {
                 && has(s, "number", "personal jaankari", "personal jankari")
                 && !has(s, "message", "bhejo", "call karo", "call lagao"))
             return r("OWNER_CONTACT");
+        // "apna whatsapp number do" — personal number kabhi nahi
+        if (has(s, "apna number", "apna whatsapp number",
+                "tumhara number", "tumhara whatsapp number")
+                && has(s, "do", "batao", "chahiye", "dikhao"))
+            return r("OWNER_CONTACT");
         if (hasWord(s, "sim", "imei", "otp", "password")
                 && has(s, "batao", "kya hai", "dikhao", "do"))
             return r("CHAT", "Boss, ye jaankari main nahi bata sakti "
@@ -2137,7 +2161,7 @@ public final class CommandParser {
                         "sumit yadav kaun", "sumit yadav ki profile")
                     || (hasWord(s, "owner", "malik")
                         && has(s, "batao", "profile", "baat", "kahan",
-                                "kaisa", "kaise", "number"))))
+                                "kaisa", "kaise", "number", "id"))))
             return r("OWNER_INFO");
         // v7.0 offline song: matlab phone me download gaane.
         // YouTube search kabhi nahi — ye niyam gana/YouTube wale
@@ -2145,7 +2169,11 @@ public final class CommandParser {
         if (!msgCmd
                 && hasWord(s, "offline", "download", "downloaded")
                 && has(s, "gana", "song", "songs", "music", "play",
-                        "chalao", "lagao", "bajao", "sunao")) {
+                        "chalao", "lagao", "bajao", "sunao")
+                // "gana download karo" download karna hai,
+                // download wala chalana nahi (v7.21).
+                && !has(s, "download karo", "download kar do",
+                        "download karna")) {
             String q = cleanQuery(s, "offline", "download", "downloaded",
                     "phone", "mere", "mera", "meri", "gana", "song",
                     "songs", "music", "wala", "wali", "hua", "hue",
@@ -2161,10 +2189,12 @@ public final class CommandParser {
                 "phone ke songs", "download gana", "downloaded gana")
                 && has(s, "chalao", "lagao", "bajao", "play", "sunao"))
             return r("OFFLINE_SONG", "");
-        if (!msgCmd && has(s, "kaise ho", "kaisi ho", "kya haal", "how are you"))
+        if (!msgCmd && has(s, "kaise ho", "kaisi ho", "kya haal", "how are you",
+                "mood kaisa hai", "tumhara mood", "aapka mood"))
             return r("HOW_ARE_YOU");
         if (!msgCmd && has(s, "good morning")) return r("GOOD_MORNING");
-        if (!msgCmd && has(s, "good night", "shubh ratri"))
+        if (!msgCmd && (has(s, "good night", "shubh ratri")
+                || s.matches("so jao( siri| shri| boss)?")))
             return r("GOOD_NIGHT");
         if (!msgCmd && has(s, "suprabhat")) return r("GOOD_MORNING");
         if (!msgCmd && has(s, "good afternoon"))
@@ -2184,6 +2214,9 @@ public final class CommandParser {
 
         if (hasWord(s, "accessibility"))
             return r("SETTINGS_SHORTCUT", "accessibility");
+        if (hasWord(s, "headphone", "earbuds", "earbud", "airpods")
+                && has(s, "lagao", "jodo", "connect", "pair"))
+            return r("SETTINGS_SHORTCUT", "bluetooth");
         // ---- parity: memory / update / type / panel ----
         if (has(s, "kya kya yaad", "kya yaad hai", "yaad kya hai", "memory batao"))
             return r("MEMORY_LIST");
@@ -2233,6 +2266,9 @@ public final class CommandParser {
         if (s.startsWith("copy karo ")) return r("CLIPBOARD_COPY", s.substring(10).trim());
         if (has(s, "notification padho", "notification batao", "naya notification", "notification sunao"))
             return r("NOTIFICATION_READ");
+        if (hasWord(s, "notification")
+                && has(s, "dikhao", "kholo", "open"))
+            return r("NOTIFICATION_PANEL");
         // Screen analyze: "screen par kya hai" / "ye padho" = padhkar samjhao;
         // "reply kya karun" / "is par kya likha hai" = sawal ka jawab do.
         if (has(s, "reply kya", "jawab kya", "is par kya likha", "isme kya likha",
@@ -2424,8 +2460,13 @@ public final class CommandParser {
         if (has(s, "fire brigade", "aag lagi")
                 && has(s, "call", "bulao", "lagao", "karo", "hai"))
             return r("CALL_NUMBER", "101");
+        if (hasWord(s, "call")
+                && has(s, "reject", "kaato", "kaat do", "cut karo"))
+            return r("END_CALL");
         // Recording: call recording naam ko call kabhi nahi (v7.7)
-        if (hasWord(s, "recording") && has(s, "karo", "chalao", "start"))
+        if (hasWord(s, "recording", "record")
+                && has(s, "karo", "chalao", "start")
+                && hasWord(s, "call", "screen", "recording"))
             return r("CHAT", "Boss, recording main khud nahi kar "
                     + "sakti. Phone ke recorder app se hogi — "
                     + "boliye to app khol dun?");
@@ -2743,19 +2784,38 @@ public final class CommandParser {
             return r("REMINDER_ASK", "meeting");
         }
         if (has(s, "samay", "time kya", "kitne baje", "time batao", "samay batao")) return r("TIME");
-        if (has(s, "tarikh", "tareekh", "date kya", "aaj kya din", "aaj ka din", "din kya",
+        if (has(s, "tarikh", "tareekh", "date kya", "date batao",
+                "tarikh batao", "aaj kya din", "aaj ka din", "din kya",
                 "kaun sa din", "kaunsi tarikh", "what day", "aaj din"))
             return r("DATE");
         if (hasWord(s, "charging") || has(s, "charge ho raha", "charge ho rahi"))
             return r("BATTERY");
         if (hasWord(s, "battery")) return r("BATTERY");
-        if (hasWord(s, "storage") || has(s, "space kitna", "memory kitni")) return r("STORAGE");
+        if (hasWord(s, "storage", "ram") || has(s, "space kitna", "memory kitni")) return r("STORAGE");
 
         // ---- fun ----
         if (hasWord(s, "joke")) return r("JOKE");
         if (hasWord(s, "shayari")) return r("SHAYARI");
-        if (has(s, "coin toss", "coin uchhalo") || s.equals("coin")) return r("COIN");
-        if (hasWord(s, "dice")) return r("DICE");
+        if (has(s, "coin toss", "coin uchhalo", "coin phenko",
+                "sikka uchhalo", "sikka phenko", "sikka toss")
+                || s.equals("coin") || s.equals("sikka")) return r("COIN");
+        if (hasWord(s, "dice", "paasa", "pasa")) return r("DICE");
+        // "15 ka table sunao" (v7.21)
+        {
+            java.util.regex.Matcher tm = java.util.regex.Pattern
+                    .compile("\\b(\\d{1,3})\\s*(?:ka|ki)?\\s*table\\b")
+                    .matcher(s);
+            if (tm.find()) {
+                int n = Integer.parseInt(tm.group(1));
+                StringBuilder sb = new StringBuilder();
+                for (int i = 1; i <= 10; i++) {
+                    if (i > 1) sb.append(", ");
+                    sb.append(n * i);
+                }
+                return r("CALC_RESULT", sb.toString(), "",
+                        n + " ka table");
+            }
+        }
 
         // ---- 12) calculator chain ----
         Result calc = tryCalc(s);
@@ -3147,6 +3207,7 @@ public final class CommandParser {
                 : hasWord(s, "telegram") ? "telegram"
                 : hasWord(s, "whatsapp") ? "whatsapp" : "";
         boolean imperative = has(s, "karo", "kar do", "kar dena",
+                "karna hai", "karna hoga",
                 "dabao", "likho", "bhejo", "sakti", "sakte", "kar lo",
                 "this", "dekho", "chalao", "kholo", "open", "play")
                 || s.startsWith("unsubscribe ") || s.startsWith("like ")
@@ -3157,15 +3218,21 @@ public final class CommandParser {
         if (hasWord(s, "story", "stories")
                 && has(s, "kholo", "khol", "open", "dekho", "chalao",
                         "play", "dikhao")
+                && !hasWord(s, "like", "dislike", "comment",
+                        "share", "save")
                 && !has(s, "kahani")) {
             String nm = screenTargetName(s, app);
             return r("SCREEN_ACTION", "story_open",
                     app.isEmpty() ? "instagram" : app,
                     validInnerName(nm) ? nm : "");
         }
+        // "shorts chalao aur like karo" shorts_like hai,
+        // sirf kholkar rukna nahi (v7.21).
         if (hasWord(s, "shorts")
                 && has(s, "kholo", "khol", "open", "dekho", "chalao",
-                        "play", "dikhao"))
+                        "play", "dikhao")
+                && !hasWord(s, "like", "dislike", "comment",
+                        "share", "save"))
             return r("SCREEN_ACTION", "shorts_open", "youtube", "");
         // Unsubscribe: "tseries ko unsubscribe karo" (app-naam na
         // ho tab bhi YouTube hi matlab hai).
@@ -3210,9 +3277,10 @@ public final class CommandParser {
                 && (verb.equals("like") || verb.equals("dislike")))
             act = "shorts_" + verb;
         else if (reel) act = "reel_" + verb;
-        else if (!name.isEmpty()
-                && (hasWord(s, "post") || app.equals("instagram")
-                    || app.equals("facebook"))
+        else if ((hasWord(s, "post")
+                    || (!name.isEmpty()
+                        && (app.equals("instagram")
+                            || app.equals("facebook"))))
                 && (verb.equals("like") || verb.equals("save")
                     || verb.equals("comment")))
             act = "post_" + verb;
@@ -3234,6 +3302,43 @@ public final class CommandParser {
         return r("SCREEN_ACTION", act, app, label);
     }
 
+    /** "reel play karo aur like karo" EK hi screen kaam hai
+     *  (reel kholkar like), do alag kaam nahi (v7.21 screenshot:
+     *  do hisse ek saath chal pade, pehle "pehle se like hai"
+     *  phir ulta "Reel nahi ho paya"). Poora jumla reel/post/
+     *  shorts/video + verb bane aur har hissa kholna ya wahi
+     *  verb ho, to compound splitter use na baante.
+     *  Dusra alag verb ("... aur share karo") ho to false —
+     *  woh sach me do kaam hain, ek-ek karke honge. */
+    static boolean isSingleScreenJob(String raw) {
+        if (raw == null) return false;
+        Result whole = parse(raw);
+        if (!whole.action.equals("SCREEN_ACTION")) return false;
+        String verb = screenVerb(whole.arg);
+        if (!(verb.equals("like") || verb.equals("dislike")
+                || verb.equals("comment") || verb.equals("share")
+                || verb.equals("save"))) return false;
+        if (!whole.arg.contains("_")) return false;
+        String[] parts = raw.split(
+                "(?i)\\s+(?:aur phir|uske baad|phir|aur|और|फिर)\\s+");
+        if (parts.length < 2) return false;
+        for (String part : parts) {
+            Result pr = parse(part.trim());
+            if (pr.action.equals("OPEN_APP")
+                    || pr.action.equals("OPEN_APP_BY_NAME")) continue;
+            if (!pr.action.equals("SCREEN_ACTION")) return false;
+            String pv = screenVerb(pr.arg);
+            if (!pv.equals("open") && !pv.equals(verb)) return false;
+        }
+        return true;
+    }
+    private static String screenVerb(String act) {
+        if (act == null) return "";
+        if (act.equals("share_person")) return "share";
+        int i = act.lastIndexOf('_');
+        return i >= 0 ? act.substring(i + 1) : act;
+    }
+
     /** Screen kaam ka naam: "modi ki reel like karo" -> modi,
      *  "rahul sharma ki post par comment karo" -> rahul sharma,
      *  "papa ko share karo" -> papa. Na mile to "". */
@@ -3247,7 +3352,7 @@ public final class CommandParser {
                 + " (?:par|mein|pe) (.+?) (?:ki|ka|ke) "
                 + "(?:reel|reels|post|video|photo).*$",
             "(.+?) ko (?:share|like|comment|save).*$",
-            "(?:share|like) karo (.+?) ko$",
+            "(?:share|like) (?:karo|kar do|kar dena) (.+?) ko$",
         };
         for (String p : pats) {
             java.util.regex.Matcher m =
