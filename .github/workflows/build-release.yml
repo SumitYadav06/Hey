@@ -94,8 +94,8 @@ jobs:
                   }).start();
               }
               private static boolean newer(String latest, String cur) {
-                  String[] l = latest.split("\\.");
-                  String[] c = cur.split("\\.");
+                  String[] l = latest.split("[.]");
+                  String[] c = cur.split("[.]");
                   int n = Math.max(l.length, c.length);
                   for (int i = 0; i < n; i++) {
                       int lv = i < l.length ? num(l[i]) : 0;
