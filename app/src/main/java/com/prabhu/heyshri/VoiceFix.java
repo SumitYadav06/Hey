@@ -22,34 +22,107 @@ import java.util.Map;
 public final class VoiceFix {
     private VoiceFix() {}
 
-    /** Poori recording peak-normalize + DC hatao: halki awaaz
-     *  saaf upar, tez phate nahi (v7.36 audio clarity). */
+    /** Recording saaf karo (v7.39): peeche/aage ki khamoshi
+     *  kaato, phir RMS hisaab se awaaz uthao — ek tez click
+     *  peak ban kar poori awaaz dabaa deta tha, wahi galat
+     *  type ki badi wajah thi. Tez hissa soft-clip, phatega nahi. */
     static byte[] normalizePcm(byte[] pcm) {
         if (pcm == null || pcm.length < 2) return pcm;
-        long sum = 0; int n = pcm.length / 2;
+        byte[] trimmed = trimSilence(pcm);
+        int n = trimmed.length / 2;
         int[] vals = new int[n];
+        long sum = 0;
         for (int i = 0; i < n; i++) {
-            int v = (pcm[i*2] & 0xff) | (pcm[i*2+1] << 8);
+            int v = (trimmed[i*2] & 0xff) | (trimmed[i*2+1] << 8);
             if (v > 32767) v -= 65536;
             vals[i] = v; sum += v;
         }
         int dc = (int) (sum / Math.max(1, n));
-        int peak = 0;
-        for (int i = 0; i < n; i++) {
-            vals[i] -= dc;
-            peak = Math.max(peak, Math.abs(vals[i]));
+        // Sirf bolne wale hisso ka RMS (10ms frame), khamoshi
+        // gain ko bigaadti thi.
+        int frame = 160;
+        double loudSum = 0; int loudFrames = 0;
+        for (int f = 0; f + frame <= n; f += frame) {
+            double fs = 0;
+            for (int i = f; i < f + frame; i++) {
+                double d = vals[i] - dc;
+                fs += d * d;
+            }
+            double rms = Math.sqrt(fs / frame);
+            if (rms > 250) { loudSum += rms * rms; loudFrames++; }
         }
-        if (peak < 300) return pcm;
-        double gain = Math.min(8.0, 26000.0 / peak);
-        byte[] out = new byte[pcm.length];
+        double rms;
+        if (loudFrames == 0) {
+            double fs = 0;
+            for (int i = 0; i < n; i++) {
+                double d = vals[i] - dc;
+                fs += d * d;
+            }
+            rms = Math.sqrt(fs / Math.max(1, n));
+            if (rms < 120) return trimmed;
+        } else rms = Math.sqrt(loudSum / loudFrames);
+        double gain = Math.max(0.7, Math.min(10.0, 6500.0 / rms));
+        byte[] out = new byte[trimmed.length];
         for (int i = 0; i < n; i++) {
-            int s = (int) Math.max(-32767, Math.min(32767,
-                    Math.round(vals[i] * gain)));
-            out[i*2] = (byte) (s & 0xff);
-            out[i*2+1] = (byte) ((s >> 8) & 0xff);
+            double v = (vals[i] - dc) * gain;
+            // soft clip: tez awaaz phate nahi, shabd saaf rahe
+            double c = v / 30000.0;
+            double soft = c / (1.0 + Math.abs(c)) * 1.6;
+            int sv = (int) Math.max(-32767, Math.min(32767,
+                    Math.round(soft * 30000.0)));
+            out[i*2] = (byte) (sv & 0xff);
+            out[i*2+1] = (byte) ((sv >> 8) & 0xff);
         }
         return out;
     }
+
+    /** Aage/peeche ki lambi khamoshi kaato, 150ms rakho taaki
+     *  pehla/aakhri shabd na kate (16kHz mono 16-bit). */
+    static byte[] trimSilence(byte[] pcm) {
+        if (pcm == null || pcm.length < 640) return pcm;
+        int n = pcm.length / 2;
+        int frame = 160; // 10ms
+        int frames = n / frame;
+        double[] rms = new double[frames];
+        double max = 0;
+        for (int f = 0; f < frames; f++) {
+            double fs = 0;
+            for (int i = f * frame; i < (f + 1) * frame; i++) {
+                int v = (pcm[i*2] & 0xff) | (pcm[i*2+1] << 8);
+                if (v > 32767) v -= 65536;
+                fs += (double) v * v;
+            }
+            rms[f] = Math.sqrt(fs / frame);
+            if (rms[f] > max) max = rms[f];
+        }
+        if (max < 250) return pcm;
+        double th = Math.max(180, max * 0.06);
+        int first = 0, last = frames - 1;
+        while (first < frames && rms[first] < th) first++;
+        while (last > first && rms[last] < th) last--;
+        int pad = 15; // 150ms
+        int start = Math.max(0, first - pad) * frame;
+        int end = Math.min(n, (last + 1 + pad) * frame);
+        if (end - start < frame * 10) return pcm;
+        byte[] out = new byte[(end - start) * 2];
+        System.arraycopy(pcm, start * 2, out, 0, out.length);
+        return out;
+    }
+
+    /** Recognizer ko pehle se diye naam/app shabd (bias) —
+     *  bolne par wahi sahi type ho, galat na bane (v7.39). */
+    static final String[] BIAS_WORDS = {
+            "Hey Siri", "Hey Shri", "Hey Max", "YouTube", "WhatsApp",
+            "Telegram", "Facebook", "Instagram", "Chrome", "Google",
+            "subscribe", "unsubscribe", "follow", "unfollow", "reel",
+            "story", "highlight", "profile", "search karo", "kholo",
+            "chalao", "bhejo", "band karo", "scroll karo", "like karo",
+            "message bhejo", "call karo", "gana chalao", "Papa", "Mummy",
+            "Kanha", "Modi ji", "BJP", "Sumit Yadav", "a1mau",
+            "Bank of India", "Bank of Baroda", "incognito", "screenshot",
+            "notification", "mausam", "alarm", "reminder", "torch",
+            "volume", "brightness", "settings", "camera", "gallery"
+    };
 
     /** Command shabd-list: app naam + kaam ke shabd + aam contact. */
     static final String[] VOCAB = {

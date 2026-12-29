@@ -204,9 +204,12 @@ public final class ConversationBrain {
         return sb.toString().trim();
     }
 
-    // ---- 1 ghante ki baatcheet yaad (v6.9, phone me save) ----
-    public static final long MEMORY_MS = 60L * 60L * 1000L;
-    public static final int MEMORY_MAX_TURNS = 60;
+    // ---- kai din ki baatcheet yaad (v7.38: 30 din, ek hi chat) ----
+    public static final long MEMORY_MS = 30L * 24L * 60L * 60L * 1000L;
+    public static final int MEMORY_MAX_TURNS = 400;
+    // Kaam wala context (follow/subscribe wahi wala) sirf taaza:
+    // kai din purana action aaj ke "wahi karo" par na chale.
+    public static final long ACTION_CONTEXT_MS = 2L * 60L * 60L * 1000L;
     static final class Turn {
         long time; String user, action, arg, arg2, label, reply; boolean failed;
         Turn(long time, String user, CommandParser.Result r, String reply, boolean failed) {
@@ -261,10 +264,11 @@ public final class ConversationBrain {
         prune();
         Iterator<Turn> it = turns.descendingIterator();
         while (it.hasNext()) { Turn tr = it.next();
+            if (now() - tr.time > ACTION_CONTEXT_MS) break;
             for (String a : actions) if (tr.action.equals(a)) return tr; }
         return null;
     }
-    /** Gemini ko bhejne ke liye pichli baatcheet (15 minute ke andar wali). */
+    /** Gemini ko bhejne ke liye haal ki baatcheet (aakhri 20 turn). */
     public String recentContext() {
         prune();
         StringBuilder sb = new StringBuilder();
@@ -276,7 +280,7 @@ public final class ConversationBrain {
         }
         return sb.toString().trim();
     }
-    // SharedPreferences me save/load (timestamp ke saath, 15 min purani hat jati hai)
+    // SharedPreferences me save/load (timestamp ke saath, 30 din tak yaad)
     public String serializeMemory() {
         prune();
         StringBuilder sb = new StringBuilder();

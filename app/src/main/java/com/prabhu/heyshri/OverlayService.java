@@ -814,6 +814,9 @@ public class OverlayService extends Service {
         });
         Intent i = RecognizerFactory.recognizeIntent("hi-IN");
         i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 8);
+        i.putExtra("android.speech.extra.BIASING_STRINGS",
+                new java.util.ArrayList<>(java.util.Arrays.asList(
+                        VoiceFix.BIAS_WORDS)));
         i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 2000L);
         i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1600L);
         i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 700L);

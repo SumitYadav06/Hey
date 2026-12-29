@@ -171,12 +171,12 @@ final class GeminiAudioMic {
             if (android.media.audiofx.AutomaticGainControl.isAvailable()) {
                 android.media.audiofx.AutomaticGainControl agc =
                         android.media.audiofx.AutomaticGainControl.create(sid);
-                if (agc != null) agc.setEnabled(false); // v7.36 raw awaaz, AGC shabd bigadta tha
+                if (agc != null) agc.setEnabled(true); // v7.39 halki awaaz upar, shabd saaf
             }
             if (android.media.audiofx.NoiseSuppressor.isAvailable()) {
                 android.media.audiofx.NoiseSuppressor ns =
                         android.media.audiofx.NoiseSuppressor.create(sid);
-                if (ns != null) ns.setEnabled(false); // v7.36 noise-suppressor halke shabd kaat deta tha
+                if (ns != null) ns.setEnabled(true); // v7.39 shor kate, awaaz saaf sune
             }
             // AEC nahi: halki awaaz ke shabd kaat deta tha (v7.30).
         } catch (Throwable ignored) {}
@@ -354,8 +354,10 @@ gain = 1.0; // beech me gain badalna awaaz phadta tha
         if (apiKey == null || apiKey.trim().isEmpty()) return null;
         String prompt = "Ye ek Hindi voice assistant ko bola gaya chhota "
                 + "command/sawal hai. Audio ko dhyaan se sunkar sirf wahi "
-                + "text likho jo asal me bola gaya hai — Hindi, Hinglish "
-                + "ya English, jaisa bola waisa. Naam (jaise Kanha, Papa, "
+                + "text likho jo asal me bola gaya hai. Hindi/Hinglish "
+                + "ko Roman Hinglish me likho (jaise 'youtube kholo', "
+                + "'papa ko message bhejo') — Devanagari mat likho, "
+                + "app/naam English spelling me rakho. Naam (jaise Kanha, Papa, "
                 + "Bank of India) aur app naam (WhatsApp, YouTube, "
                 + "Telegram) sahi pehchano. Halki, tez ya ajeeb awaaz ho "
                 + "tab bhi asal shabd pakdo. Apni taraf se koi shabd, "
@@ -369,8 +371,9 @@ gain = 1.0; // beech me gain badalna awaaz phadta tha
                 + "milti ho wahi naam likho. "
                 + "Aadhi baat kategi nahi — poora jumla suno. "
                 + "'haan', 'nahi', 'band karo', 'scroll karte raho' "
-                + "jaise chhote shabd bhi exact likho. Devanagari "
-                + "bole to Devanagari, Hinglish bole to Hinglish. "
+                + "jaise chhote shabd bhi exact likho. Aam naam: "
+                + "a1mau, Sumit Yadav, sumyadav477, SMSumit06, "
+                + "Bank of India, Bank of Baroda. "
                 + "Agar kuch samajh hi na aaye to sirf [UNCLEAR] likho."
                 + (contextHint == null || contextHint.trim().isEmpty()
                         ? "" : "\nContext (matlab samajhne ke liye, "

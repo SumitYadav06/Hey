@@ -63,6 +63,7 @@ public class MainActivity extends Activity {
     private volatile java.util.List<ResolveInfo> appCache = null;
     private TextureView videoBg;
     private CallButtonView callBtn; // v7.36 ek hi premium call mic
+    private OrbView homeRobot; // v7.39 ghar par bada robot saathi
     private android.view.Surface bgSurface;
     private ImageView posterBg;
     private View glowOverlay;
@@ -353,7 +354,7 @@ public class MainActivity extends Activity {
                 // v7.1 original jaisa: khulte hi ek ke baad ek
                 // simple permission dialog, fast. Sirf pehli baar.
                 if (!prefs.getBoolean("setup_seen", false))
-                    ui.postDelayed(this::startPermChain, 600);
+                    ui.post(this::startPermChain); // v7.39 permission turant
             }
             else handleLaunchIntent(getIntent());
         } catch (Throwable ignored) {}
@@ -471,7 +472,7 @@ public class MainActivity extends Activity {
             pendingPermRetry = null; pendingPerm = "";
             if (ok) {
                 toast(pendingPermName + " permission mil gayi Boss ✅");
-                ui.postDelayed(retry, 350);
+                ui.post(retry);
             }
         }
         foreground = true;
@@ -751,8 +752,13 @@ public class MainActivity extends Activity {
         // v7.37 face ke side wala mic hata diya — ghar par ek hi
         // mic hai, neeche wala call button. Saathi sirf dusri
         // app ke upar overlay me dikhega, double nahi.
-        View liveSpace = new View(this);
-        col.addView(liveSpace, new LinearLayout.LayoutParams(-1, 0, 0.35f));
+        // v7.39 cat hata, poora unique robot ghar par bhi —
+        // haalat ke hisaab se animation, tap call button se hi
+        // (double mic nahi).
+        homeRobot = new OrbView(this);
+        homeRobot.setClickable(false);
+        homeRobot.setFocusable(false);
+        col.addView(homeRobot, new LinearLayout.LayoutParams(-1, 0, 0.42f));
 
         // 3 glass cards: Mausam | Aaj | Mood — title, badi line,
         // chhoti line. Screenshot jaisa, faltu text nahi.
@@ -1676,7 +1682,7 @@ public class MainActivity extends Activity {
                     "Haan, saaf karo", () -> {
                         chatBox.removeAllViews(); history.clear(); saveHistory();
                         try { brain.clearMemory(); } catch (Throwable ignored) {}
-                        prefs.edit().remove("brain_memory_v1").apply();
+                        prefs.edit().remove("brain_memory_v1").remove("long_memory_v1").apply();
                         addMsg(false, "Chat aur yaad saaf kar di Boss.", true);
                     },
                     "Nahi", null, null, null)},
@@ -1848,12 +1854,44 @@ public class MainActivity extends Activity {
                                 .scaleX(1f).scaleY(1f)
                                 .setDuration(160).start()).start();
             }
-            if (listening) return;
+            // v7.39 tap = on, phir tap = off (call jaisa).
+            if (listening || systemVoicePending) {
+                stopListeningByTap();
+                return;
+            }
             stopSpeaking();
             setOrbState(1, "Sun rahi hoon…");
             startListening();
         } catch (Throwable t) {
             startListening();
+        }
+    }
+
+    /** Call button dobara tap = sunna band, sab saaf (v7.39). */
+    private void stopListeningByTap() {
+        try {
+            micSession++;
+            listening = false;
+            systemVoicePending = false;
+            continuousListen = false;
+            conversationActive = false;
+            listenAfterSpeak = false;
+            lastPartial = "";
+            cancelPartialDeliver();
+            if (micWatchdog != null) ui.removeCallbacks(micWatchdog);
+            VoskMic.cancelCommand("main");
+            GeminiAudioMic.cancel("main");
+            if (recognizer != null) {
+                try { recognizer.cancel(); } catch (Exception ignored) {}
+            }
+            destroyRecognizer();
+            setRobotLevel(0f);
+            SilentMic.mute(this);
+            SilentMic.unmuteDelayed(this, 500);
+            setOrbState(0, "Ready hoon Boss…");
+        } catch (Throwable ignored) {
+            listening = false;
+            setOrbState(0, "Ready hoon Boss…");
         }
     }
 
@@ -1962,12 +2000,17 @@ public class MainActivity extends Activity {
         releaseBgPlayerOnly();
     }
 
+    private void setRobotLevel(float level) {
+        if (orb != null) orb.setLevel(level);
+        if (homeRobot != null) homeRobot.setLevel(level);
+    }
     private void setOrbState(int state, String text) {
       try { setOrbStateInner(state, text); } catch (Throwable ignored) {}
     }
     private void setOrbStateInner(int state, String text) {
         if (orb != null) orb.setState(state);
         if (callBtn != null) callBtn.setState(state);
+        if (homeRobot != null) homeRobot.setState(state);
         if (glowOverlay != null) {
             int c = state == 1 ? Color.argb(42, 0, 210, 255)
                     : state == 2 ? Color.argb(42, 255, 90, 220)
@@ -2152,9 +2195,18 @@ public class MainActivity extends Activity {
         attachCopy(bub, text, user);
         chatBox.addView(bub);
         while (chatBox.getChildCount() > 200) chatBox.removeViewAt(0);
-        history.add(new String[]{user ? "u" : "a", text});
-        while (history.size() > 1000) history.remove(0);
+        history.add(new String[]{user ? "u" : "a", text,
+                String.valueOf(System.currentTimeMillis())});
+        while (history.size() > 5000) history.remove(0);
         saveHistory();
+        // v7.38: important baat khud yaad (naam/pasand/gaon/plan)
+        if (user) try {
+            String before = prefs.getString("long_memory_v1", "");
+            String after = LongMemory.merge(before, text,
+                    System.currentTimeMillis());
+            if (!after.equals(before))
+                prefs.edit().putString("long_memory_v1", after).apply();
+        } catch (Throwable ignored) {}
         scroll.post(() -> scroll.fullScroll(View.FOCUS_DOWN));
         if (say) speak(text);
     }
@@ -2162,7 +2214,9 @@ public class MainActivity extends Activity {
     private void saveHistory() {
         try {
             JSONArray a = new JSONArray();
-            for (String[] h : history) { JSONArray e = new JSONArray(); e.put(h[0]); e.put(h[1]); a.put(e); }
+            for (String[] h : history) { JSONArray e = new JSONArray();
+                e.put(h[0]); e.put(h[1]);
+                e.put(h.length > 2 ? h[2] : "0"); a.put(e); }
             prefs.edit().putString("history", a.toString()).apply();
         } catch (Exception ignored) {}
     }
@@ -2180,7 +2234,8 @@ public class MainActivity extends Activity {
                     attachCopy(bub, text, user);
                     chatBox.addView(bub);
                 }
-                history.add(new String[]{e.getString(0), text});
+                history.add(new String[]{e.getString(0), text,
+                        e.length() > 2 ? e.getString(2) : "0"});
             }
             scroll.post(() -> scroll.fullScroll(View.FOCUS_DOWN));
         } catch (Exception ignored) {}
@@ -2991,27 +3046,28 @@ public class MainActivity extends Activity {
         for (int i = 0; i < parts.size(); i++) {
             String id = "shri_" + (++utteranceSeq);
             if (i == parts.size() - 1) lastUtteranceId = id;
-            // SSML ON: jumle ke hisaab se pitch (sawal upar).
-            if (ssmlOn()) {
-                try { tts.setPitch(Math.max(0.6f, Math.min(1.4f,
-                        pitchPref() + Ssml.pitchDelta(parts.get(i))))); }
-                catch (Throwable ignored) {}
-            }
+            // Natural awaaz (v7.38): har jumle ka halka andaaz.
+            try { tts.setPitch(Math.max(0.6f, Math.min(1.4f,
+                    pitchPref() + Ssml.pitchDelta(parts.get(i))
+                            + (i % 2 == 0 ? 0f : 0.015f))));
+                tts.setSpeechRate(Math.max(0.7f, Math.min(1.3f,
+                        ratePref() + Ssml.rateDelta(parts.get(i)))));
+            } catch (Throwable ignored) {}
             tts.speak(parts.get(i),
                     i == 0 ? TextToSpeech.QUEUE_FLUSH : TextToSpeech.QUEUE_ADD, null, id);
             if (i < parts.size() - 1) {
                 String p = parts.get(i);
-                long pause = ssmlOn() ? Ssml.pauseMs(p)
-                        : (p.endsWith("?") || p.endsWith("!")) ? 260 : 180;
+                long pause = Ssml.pauseMs(p);
                 tts.playSilentUtterance(pause, TextToSpeech.QUEUE_ADD,
                         "pause_" + utteranceSeq);
             }
         }
-        if (ssmlOn()) {
-            // Agli baar ke liye asal pitch wapas (queue ke baad).
+        {
+            // Agli baar ke liye asal pitch/rate wapas (queue ke baad).
             ui.postDelayed(() -> {
-                try { if (tts != null && !tts.isSpeaking())
-                        tts.setPitch(pitchPref()); }
+                try { if (tts != null && !tts.isSpeaking()) {
+                        tts.setPitch(pitchPref());
+                        tts.setSpeechRate(ratePref()); } }
                 catch (Throwable ignored) {}
             }, Math.min(20000, 3000 + text.length() * 90L));
         }
@@ -3483,7 +3539,7 @@ public class MainActivity extends Activity {
             if (heard.isEmpty()) return;
             listening = false;
             micSession++; // purana final command do baar nahi chalayega
-            if (orb != null) orb.setLevel(0f);
+            if (orb != null) setRobotLevel(0f);
             if (micWatchdog != null) ui.removeCallbacks(micWatchdog);
             VoskMic.cancelCommand("main"); GeminiAudioMic.cancel("main");
             destroyRecognizer();
@@ -3658,7 +3714,7 @@ public class MainActivity extends Activity {
                 new GeminiAudioMic.Listener() {
             public void onLevel(float level) {
                 if (session == micSession && orb != null) {
-                    orb.setLevel(level);
+                    setRobotLevel(level);
                 }
             }
             public void onStatus(String st) {
@@ -3668,13 +3724,13 @@ public class MainActivity extends Activity {
             public void onTranscript(String text) {
                 if (session != micSession) return;
                 listening = false;
-                if (orb != null) orb.setLevel(0f);
+                if (orb != null) setRobotLevel(0f);
                 deliverHeard(java.util.Collections.singletonList(text));
             }
             public void onError(String why) {
                 if (session != micSession) return;
                 listening = false;
-                if (orb != null) orb.setLevel(0f);
+                if (orb != null) setRobotLevel(0f);
                 if ("no_speech".equals(why)) {
                     // Bola hi nahi: fallback bekaar, saaf batao /
                     // pending sawal ho to ek-do baar phir suno.
@@ -3772,7 +3828,7 @@ public class MainActivity extends Activity {
         VoskMic.startCommand(this, "main", new VoskMic.Listener() {
             public void onLevel(float level) {
                 if (session == micSession && orb != null)
-                    orb.setLevel(level);
+                    setRobotLevel(level);
             }
             public void onPartial(String text) {
                 if (session != micSession) return;
@@ -3800,7 +3856,7 @@ public class MainActivity extends Activity {
                 cancelPartialDeliver();
                 if (micWatchdog != null) ui.removeCallbacks(micWatchdog);
                 listening = false;
-                if (orb != null) orb.setLevel(0f);
+                if (orb != null) setRobotLevel(0f);
                 String heard = (alts == null || alts.isEmpty())
                         ? "" : alts.get(0).trim();
                 if (heard.isEmpty()) heard = lastPartial.trim();
@@ -4006,12 +4062,12 @@ public class MainActivity extends Activity {
             public void onBeginningOfSpeech() { micLastCallbackAt = System.currentTimeMillis(); }
             public void onRmsChanged(float rms) {
                 micLastCallbackAt = System.currentTimeMillis();
-                if (orb != null) orb.setLevel(Math.max(0f, Math.min(1f, (rms + 2f) / 12f)));
+                if (orb != null) setRobotLevel(Math.max(0f, Math.min(1f, (rms + 2f) / 12f)));
             }
             public void onBufferReceived(byte[] b) {}
             public void onEndOfSpeech() {
                 micLastCallbackAt = System.currentTimeMillis();
-                if (orb != null) orb.setLevel(0f);
+                if (orb != null) setRobotLevel(0f);
                 SilentMic.mute(MainActivity.this);   // end-beep ke liye hi
                 SilentMic.unmuteDelayed(MainActivity.this, 600);
                 // Bolna khatm, final result na aaye to suna hua
@@ -4023,7 +4079,7 @@ public class MainActivity extends Activity {
             public void onError(int e) {
                 if (session != micSession) return;
                 cancelPartialDeliver();
-                listening = false; if (orb != null) orb.setLevel(0f);
+                listening = false; if (orb != null) setRobotLevel(0f);
                 if (micWatchdog != null) ui.removeCallbacks(micWatchdog);
                 SilentMic.mute(MainActivity.this);
                 SilentMic.unmuteDelayed(MainActivity.this, 600);
@@ -4114,7 +4170,7 @@ public class MainActivity extends Activity {
             public void onResults(Bundle r) {
                 if (session != micSession) return;
                 cancelPartialDeliver();
-                listening = false; if (orb != null) orb.setLevel(0f);
+                listening = false; if (orb != null) setRobotLevel(0f);
                 if (micWatchdog != null) ui.removeCallbacks(micWatchdog);
                 SilentMic.mute(MainActivity.this);
                 SilentMic.unmuteDelayed(MainActivity.this, 600);
@@ -4152,6 +4208,10 @@ public class MainActivity extends Activity {
         i.putExtra("android.speech.extra.ADDITIONAL_LANGUAGES",
                 VoiceRoute.additionalLanguages(micLang));
         i.putExtra(RecognizerIntent.EXTRA_ONLY_RETURN_LANGUAGE_PREFERENCE, false);
+        // v7.39 naam/app shabd pehle se bata do — galat type kam.
+        i.putExtra("android.speech.extra.BIASING_STRINGS",
+                new java.util.ArrayList<>(java.util.Arrays.asList(
+                        VoiceFix.BIAS_WORDS)));
         i.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
         i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 8);
         // Offline pack ho to woh, warna online — prefer-offline band taaki
@@ -5458,7 +5518,7 @@ public class MainActivity extends Activity {
             applyLiveBg();
             voiceTestMode = true;
             toast("Boliye Boss 🎤 jaise: YouTube kholo");
-            ui.postDelayed(() -> { if (resumed && !listening) startListening(); }, 400);
+            ui.post(() -> { if (resumed && !listening) startListening(); });
         }));
         toggleRow(adv, "🎬 Live video background (band hai)", null, liveVideoOn(),
                 on -> {
@@ -5604,28 +5664,52 @@ public class MainActivity extends Activity {
         {Manifest.permission.SEND_SMS, Manifest.permission.READ_SMS}
     };
     private void startPermChain() {
-        permChainIdx = 0;
+        // v7.39 sab permission EK saath turant maango (mic pehle) —
+        // ek-ek group + deri se dialog late-late aate the. System
+        // khud ek ke baad ek turant dikhayega.
         pendingWakeStart = true;
-        nextPermChain();
-    }
-    private void nextPermChain() {
-        while (permChainIdx >= 0 && permChainIdx < PERM_CHAIN.length) {
-            java.util.List<String> ask = new java.util.ArrayList<>();
-            for (String perm : PERM_CHAIN[permChainIdx])
-                if (!granted(perm)) ask.add(perm);
-            permChainIdx++;
-            if (!ask.isEmpty()) {
-                for (String perm : ask)
-                    prefs.edit().putBoolean("asked_" + perm, true).apply();
-                requestPermissions(ask.toArray(new String[0]), 91);
-                return;
+        java.util.List<String> ask = new java.util.ArrayList<>();
+        String[] all = {
+            Manifest.permission.RECORD_AUDIO,
+            Manifest.permission.CAMERA,
+            Manifest.permission.ACCESS_FINE_LOCATION,
+            Manifest.permission.ACCESS_COARSE_LOCATION,
+            Manifest.permission.READ_CONTACTS,
+            Manifest.permission.POST_NOTIFICATIONS,
+            Manifest.permission.CALL_PHONE,
+            Manifest.permission.ANSWER_PHONE_CALLS,
+            Manifest.permission.READ_PHONE_STATE,
+            Manifest.permission.SEND_SMS,
+            Manifest.permission.READ_SMS,
+            Manifest.permission.READ_MEDIA_IMAGES,
+            Manifest.permission.READ_MEDIA_AUDIO
+        };
+        for (String perm : all) {
+            if (Build.VERSION.SDK_INT < 33
+                    && (Manifest.permission.POST_NOTIFICATIONS.equals(perm)
+                    || Manifest.permission.READ_MEDIA_IMAGES.equals(perm)
+                    || Manifest.permission.READ_MEDIA_AUDIO.equals(perm)))
+                continue;
+            if (!granted(perm)) {
+                ask.add(perm);
+                prefs.edit().putBoolean("asked_" + perm, true).apply();
             }
         }
         permChainIdx = -1;
+        if (ask.isEmpty()) {
+            if (permPanel != null
+                    && permPanel.getVisibility() == View.VISIBLE)
+                buildPermRows();
+            toast("Permission ho gaya Boss ✅ Ab neeche 3 button ON karo");
+            return;
+        }
+        requestPermissions(ask.toArray(new String[0]), 91);
+    }
+    private void nextPermChain() {
+        // Purana chain ab nahi — sab ek saath aata hai (v7.39).
         if (permPanel != null
                 && permPanel.getVisibility() == View.VISIBLE)
             buildPermRows();
-        toast("Permission ho gaya Boss ✅ Ab neeche 3 button ON karo");
     }
     private void buildPermRows() {
         if (permList == null) return;
@@ -5729,8 +5813,7 @@ public class MainActivity extends Activity {
         pendingPerm = perm;
         pendingPermAt = System.currentTimeMillis();
         pendingPermAppInfo = false;
-        if (speakAllOn()) speakOffline("Boss, " + label + " permission do");
-        toast(label + " permission do Boss — " + why);
+        // v7.39 dialog turant — pehle bolna/toast deri karta tha.
         boolean askedBefore = prefs.getBoolean("asked_" + perm, false);
         if (askedBefore && !shouldShowRequestPermissionRationale(perm)) {
             pendingPermAppInfo = true;   // wapas aate hi kaam hoga
@@ -5784,7 +5867,7 @@ public class MainActivity extends Activity {
                 prefs.edit().putBoolean("asked_" + p, true).apply();
             if (granted(Manifest.permission.RECORD_AUDIO))
                 ensureWakeListener();
-            ui.postDelayed(this::nextPermChain, 250);
+            nextPermChain(); toast("Permission ho gaya Boss ✅ Ab neeche 3 button ON karo");
             return;
         }
         boolean micAsked = false, locAsked = false;
@@ -5802,7 +5885,7 @@ public class MainActivity extends Activity {
             boolean ok = fresh && perms != null && perms.length > 0 && granted(perms[0]);
             if (ok) {
                 toast(pendingPermName + " permission mil gayi Boss ✅");
-                ui.postDelayed(retry, 350);
+                ui.post(retry);
             } else {
                 addMsg(false, "Boss, " + pendingPermName
                         + " permission nahi mili, isliye kaam ruka hai. "
@@ -5819,7 +5902,7 @@ public class MainActivity extends Activity {
             ensureWakeListener();
             if (pendingMicStart && resumed && !panelOpen()) {
                 pendingMicStart = false;
-                ui.postDelayed(() -> { if (resumed && !listening) startListening(); }, 400);
+                ui.post(() -> { if (resumed && !listening) startListening(); });
             } else pendingMicStart = false;
         }
         // Wake/mic ka asar lagne ke BAAD rows/switch taaza karo,
@@ -6663,10 +6746,15 @@ public class MainActivity extends Activity {
         final String userName = prefs.getString("name", "").trim();
         refreshBrainContext();
         final String ctxSummary = brain.contextSummary();
+        String longCtx = "";
+        try { longCtx = LongMemory.contextFor(
+                prefs.getString("long_memory_v1", ""), history, q,
+                System.currentTimeMillis()); } catch (Throwable ignored) {}
         final String context = BrainBudget.trimContext(
-                (ctxSummary.isEmpty() ? "" : ctxSummary + "\n")
+                (longCtx.isEmpty() ? "" : longCtx + "\n")
+                + (ctxSummary.isEmpty() ? "" : ctxSummary + "\n")
                 + stripCurrentCanned(brain.recentContext(), rawForMemory),
-                1400);
+                2600);
         // Cache wala sawal: dimag kharch kiye bina jawab.
         String cached = allowCommand && isQuestionOnly(rawForMemory)
                 ? brainCacheGet(q) : null;
@@ -6697,7 +6785,10 @@ public class MainActivity extends Activity {
                     + "likho, dusri line me chhota jawab. Sirf sawal "
                     + "ho to COMMAND mat likho. Search sirf Boss bole "
                     + "tab. Owner Sumit Yadav hain, unki Instagram ID https://www.instagram.com/sumyadav477 hai — ID mange to yahi do, mana kabhi mat karo, galat handle kabhi mat banao. Personal/romantic "
-                    + "sawal par romantic andaaz me mana karo.";
+                    + "sawal par romantic andaaz me mana karo. "
+                    + "Context me Boss ki yaad rakhi baatein/purani "
+                    + "baatcheet mile to usi se jawab do, yaad nahi "
+                    + "mat bolo. Natural dost jaise bolo, robot jaise nahi.";
                 brainUserCapture = (context.isEmpty() ? ""
                     : "Pichli baatcheet:\n" + context + "\n\n")
                     + "Boss ne ab kaha: " + q;
@@ -6780,7 +6871,11 @@ public class MainActivity extends Activity {
                             + "screen par confirm na ho. 'Suna/samjha' shabd kabhi mat bolo. "
                             + "Samajh na aaye to chhota sa alag andaaz me phir bolne ko kaho, "
                             + "sujhav/example mat do.\n"
-                            + "12. Naam badla ho ya nayi cheez ho to bhi matlab se kaam "
+                            + "12. Context me Boss ke baare me yaad rakhi baatein "
+                            + "ya Purani baatcheet mile to kai din purani baat bhi "
+                            + "yaad karke usi se jawab do. Wahi baat dohrao mat, "
+                            + "natural dost jaise chhota jawab do.\n"
+                            + "13. Naam badla ho ya nayi cheez ho to bhi matlab se kaam "
                             + "nikalo — list se fit mat karo. Screen par jo dikhe wahi sach "
                             + "hai, yaad se follow/subscribe/like ka daava mat karo."
                             + (allowCommand ? ""
@@ -6789,7 +6884,7 @@ public class MainActivity extends Activity {
                                   + "koi kaam execute mat karo — sirf jawab do.");
                     brainSystemCapture = system;
                     brainUserCapture = (context.isEmpty() ? ""
-                            : "Pichli baatcheet (15 minute ke andar ki):\n"
+                            : "Yaad aur pichli baatcheet:\n"
                                     + context + "\n\n")
                             + "Boss ne ab kaha: " + q;
                     org.json.JSONObject part = new org.json.JSONObject().put("text",
@@ -7235,7 +7330,11 @@ public class MainActivity extends Activity {
                 if (!nm.isEmpty()) sb.append("\n• Aapka naam: ").append(cap(nm));
                 String nt = prefs.getString("notes", "");
                 if (!nt.isEmpty()) sb.append("\n").append(nt);
-                if (nm.isEmpty() && nt.isEmpty()) sb.append(" abhi kuch nahi. Boliye: yaad rakho …");
+                String lm = LongMemory.factsText(
+                        prefs.getString("long_memory_v1", ""));
+                if (!lm.isEmpty()) sb.append("\n").append(lm);
+                if (nm.isEmpty() && nt.isEmpty() && lm.isEmpty())
+                    sb.append(" abhi kuch nahi. Boliye: yaad rakho …");
                 return sb.toString();
             }
             case "CHAT_CLEAR": {
@@ -7243,7 +7342,7 @@ public class MainActivity extends Activity {
                 if (chatBox != null) chatBox.removeAllViews();
                 history.clear(); saveHistory();
                 try { brain.clearMemory(); } catch (Throwable ignored) {}
-                prefs.edit().remove("brain_memory_v1").apply();
+                prefs.edit().remove("brain_memory_v1").remove("long_memory_v1").apply();
                 boolean cleared = history.isEmpty()
                         && (chatBox == null
                                 || chatBox.getChildCount() == 0);
@@ -7252,7 +7351,7 @@ public class MainActivity extends Activity {
                         : "Boss, chat saaf nahi ho payi.";
             }
             case "MEMORY_FORGET":
-                prefs.edit().remove("notes").remove("brain_memory_v1").apply();
+                prefs.edit().remove("notes").remove("brain_memory_v1").remove("long_memory_v1").apply();
                 try { brain.clearMemory(); } catch (Throwable ignored) {}
                 return "Ho gaya Boss, notes aur pichli baatein saaf kar di. Naam aur settings waise hi hain.";
             case "UPDATE_CHECK": {
@@ -7283,6 +7382,7 @@ public class MainActivity extends Activity {
                     return "Copy kar diya Boss ✅ Kahin bhi paste kar do.";
                 } catch (Throwable e) { return "Copy nahi hua Boss."; }
             }
+            case "PHOTO_SEE": return photoSee(r.arg);
             case "SCREEN_READ": return analyzeScreen("");
             case "SCREEN_ASK": return analyzeScreen(r.arg);
             case "NOTIFICATION_READ": {
@@ -10871,6 +10971,12 @@ public class MainActivity extends Activity {
                         .append(ShriNotificationListener.last);
         } catch (Throwable ignored) {}
         try {
+            String facts = LongMemory.factsText(
+                    prefs.getString("long_memory_v1", ""));
+            if (facts != null && !facts.trim().isEmpty())
+                sb.append(". Yaad hai: ").append(facts.trim());
+        } catch (Throwable ignored) {}
+        try {
             String note = prefs.getString("notes", "");
             if (note != null && !note.trim().isEmpty())
                 sb.append(". Yaad rakha hai: ").append(note.trim());
@@ -10882,6 +10988,122 @@ public class MainActivity extends Activity {
      *  Gemini key ho to screen text dimag ko jayega (sirf user ke bolne
      *  par), warna offline saar. */
     private String analyzeScreen(String question) {
+        if (ShriAccessibilityService.instance == null
+                && capturedScreenText.isEmpty()) return needAccess();
+        // v7.39 screen photo dekhkar samjhe (free Gemini key se).
+        // Photo na mile/key na ho to neeche text wala raasta chalega.
+        if (ShriAccessibilityService.instance != null
+                && !geminiKey().isEmpty() && hasInternet()
+                && Build.VERSION.SDK_INT >= 30) {
+            final int vgen = turnGen;
+            boolean own = resumed;
+            if (own) { try { moveTaskToBack(true); } catch (Throwable ignored) {} }
+            ui.postDelayed(() -> {
+                ShriAccessibilityService acc = ShriAccessibilityService.instance;
+                if (acc == null) { analyzeScreenText(question); return; }
+                acc.captureBitmap(bmp -> {
+                    if (vgen != turnGen) return;
+                    byte[] jpg = VisionBrain.toJpeg(bmp);
+                    if (bmp != null) bmp.recycle();
+                    if (jpg == null) { analyzeScreenText(question); return; }
+                    new Thread(() -> VisionBrain.ask(geminiKey(), jpg,
+                            true, question, new VisionBrain.Listener() {
+                        public void onAnswer(String text) {
+                            ui.post(() -> {
+                                if (vgen != turnGen) return;
+                                addMsg(false, text, true);
+                                listenAfterSpeak = continuousOn()
+                                        && conversationActive;
+                            });
+                        }
+                        public void onError(String why) {
+                            ui.post(() -> {
+                                if (vgen == turnGen)
+                                    analyzeScreenText(question);
+                            });
+                        }
+                    })).start();
+                });
+            }, own ? 700 : 0);
+            return "Screen dekh rahi hoon Boss…";
+        }
+        return analyzeScreenText(question);
+    }
+
+    /** Aakhri gallery photo dekhkar samjhao (v7.39, free key se). */
+    private String photoSee(String question) {
+        if (geminiKey().isEmpty())
+            return "Boss, photo samajhne ke liye Gemini key lagao — free hai.";
+        if (!hasInternet())
+            return "Boss, net nahi hai — photo samajh nahi payegi.";
+        final int gen = turnGen;
+        new Thread(() -> {
+            byte[] jpg = null;
+            try {
+                android.net.Uri uri = null;
+                try (android.database.Cursor cur = getContentResolver().query(
+                        android.provider.MediaStore.Images.Media
+                                .EXTERNAL_CONTENT_URI,
+                        new String[]{android.provider.MediaStore.Images.Media._ID},
+                        null, null,
+                        android.provider.MediaStore.Images.Media.DATE_ADDED
+                                + " DESC")) {
+                    if (cur != null && cur.moveToFirst()) {
+                        long id = cur.getLong(0);
+                        uri = android.content.ContentUris.withAppendedId(
+                                android.provider.MediaStore.Images.Media
+                                        .EXTERNAL_CONTENT_URI, id);
+                    }
+                }
+                if (uri != null) {
+                    try (java.io.InputStream in =
+                                 getContentResolver().openInputStream(uri)) {
+                        java.io.ByteArrayOutputStream out =
+                                new java.io.ByteArrayOutputStream();
+                        byte[] buf = new byte[16384];
+                        int n;
+                        while (in != null && (n = in.read(buf)) > 0)
+                            out.write(buf, 0, n);
+                        android.graphics.Bitmap bmp =
+                                VisionBrain.decode(out.toByteArray());
+                        jpg = VisionBrain.toJpeg(bmp);
+                        if (bmp != null) bmp.recycle();
+                    }
+                }
+            } catch (Throwable ignored) {}
+            if (jpg == null) {
+                ui.post(() -> {
+                    if (gen == turnGen) addMsg(false,
+                            "Boss, gallery photo nahi mili. Photo permission "
+                            + "do, phir bolo.", true);
+                });
+                return;
+            }
+            VisionBrain.ask(geminiKey(), jpg, false, question,
+                    new VisionBrain.Listener() {
+                public void onAnswer(String text) {
+                    ui.post(() -> {
+                        if (gen != turnGen) return;
+                        addMsg(false, text, true);
+                        listenAfterSpeak = continuousOn()
+                                && conversationActive;
+                    });
+                }
+                public void onError(String why) {
+                    ui.post(() -> {
+                        if (gen == turnGen) addMsg(false,
+                                "key".equals(why)
+                                ? "Boss, Gemini key sahi nahi lag rahi."
+                                : "Boss, photo samajh nahi aayi. Dobara bolo.",
+                                true);
+                    });
+                }
+            });
+        }).start();
+        return "Photo dekh rahi hoon Boss…";
+    }
+
+    private String analyzeScreenText(String question) {
         if (ShriAccessibilityService.instance == null
                 && capturedScreenText.isEmpty()) return needAccess();
         // Apni app front ho to pehle peeche jao, warna apni hi screen

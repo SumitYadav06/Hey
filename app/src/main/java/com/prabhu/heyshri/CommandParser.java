@@ -2387,7 +2387,15 @@ public final class CommandParser {
         // Ek kadam aage wale kaam
         if (has(s, "phone dhundho", "phone kahan", "phone bajao", "ring bajao",
                 "phone kho gaya")) return r("FIND_PHONE");
-        if (has(s, "aaj ka haal", "aaj ki khabar", "din kaisa", "briefing",
+        // Photo samajhna (v7.39): aakhri gallery photo dekhkar batao.
+        if (has(s, "photo dekho", "photo me kya", "photo mein kya",
+                "tasveer dekho", "tasveer me kya", "ye photo samjhao",
+                "photo samjhao", "aakhri photo", "akhri photo",
+                "photo batao", "tasveer batao", "photo kaisi hai",
+                "photo me kaun", "photo mein kaun"))
+            return r("PHOTO_SEE", raw.trim());
+        // Subah/aaj ka haal sirf poochhne par (v7.39) — khud daily nahi.
+        if (has(s, "aaj ka haal", "subah ka haal", "subah ki khabar", "aaj ki khabar", "din kaisa", "briefing",
                 "sab batao aaj")) return r("DAILY_BRIEFING");
         if (has(s, "clipboard padho", "copy kiya hua", "clipboard batao",
                 "clipboard me kya", "clipboard mein kya", "clipboard kya"))

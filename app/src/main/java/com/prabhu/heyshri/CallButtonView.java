@@ -22,7 +22,7 @@ public class CallButtonView extends View {
     public CallButtonView(Context c) {
         super(c);
         setLayerType(LAYER_TYPE_HARDWARE, null);
-        setContentDescription("Call button — bolne ke liye dabaiye");
+        setContentDescription("Call button — dabao on, phir dabao off");
     }
     public void setState(int s) {
         if (state != s) { state = s; invalidate(); }
@@ -35,9 +35,10 @@ public class CallButtonView extends View {
         float t = (System.nanoTime() - startNs) / 1_000_000_000f;
         float cx = w / 2f, cy = h / 2f;
         float r = Math.min(w, h) / 2f;
+        // v7.39 sunte laal call-cut look: phir tap = band.
         int[] cols = state == 1
-                ? new int[]{Color.rgb(0, 225, 255), Color.rgb(60, 110, 255),
-                        Color.rgb(150, 70, 255)}
+                ? new int[]{Color.rgb(255, 90, 90), Color.rgb(240, 40, 90),
+                        Color.rgb(180, 30, 160)}
                 : state == 2
                 ? new int[]{Color.rgb(255, 90, 210), Color.rgb(200, 60, 255),
                         Color.rgb(90, 80, 255)}
@@ -83,7 +84,7 @@ public class CallButtonView extends View {
         float s = r * 0.42f;
         cv.save();
         cv.translate(cx, cy);
-        cv.rotate(state == 1 ? (float) Math.sin(t * 8f) * 6f : -8f);
+        cv.rotate(state == 1 ? 135f + (float) Math.sin(t * 8f) * 5f : -8f);
         phone.reset();
         phone.moveTo(-0.62f * s, -0.55f * s);
         phone.cubicTo(-0.75f * s, -0.1f * s, -0.45f * s, 0.45f * s,

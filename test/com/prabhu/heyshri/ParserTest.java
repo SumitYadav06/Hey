@@ -250,16 +250,16 @@ public class ParserTest {
         if(b6.memoryTurns()==1 && b6.recentContext().contains("YouTube")){pass++;System.out.println("PASS  10 min baad bhi yaad");}
         else {fail++;System.out.println("FAIL  10 min memory "+b6.memoryTurns());}
         checkBrain(b6,"usme comedy search karo","YOUTUBE_SEARCH","comedy");
-        // v6.9: 1 ghante tak yaad, uske baad hati
+        // v7.38: 30 din tak yaad, uske baad hati
         ConversationBrain b7 = new ConversationBrain();
-        b7.setNowForTest(now + 55*60*1000);
+        b7.setNowForTest(now + 29L*24*60*60*1000);
         b7.loadMemory(saved);
-        if(b7.memoryTurns()==1){pass++;System.out.println("PASS  55 min baad bhi yaad");}
-        else {fail++;System.out.println("FAIL  1 ghante wali memory "+b7.memoryTurns());}
+        if(b7.memoryTurns()==1){pass++;System.out.println("PASS  29 din baad bhi yaad");}
+        else {fail++;System.out.println("FAIL  30 din wali memory "+b7.memoryTurns());}
         ConversationBrain b7b = new ConversationBrain();
-        b7b.setNowForTest(now + 61*60*1000);
+        b7b.setNowForTest(now + 31L*24*60*60*1000);
         b7b.loadMemory(saved);
-        if(b7b.memoryTurns()==0){pass++;System.out.println("PASS  61 min purani baat hati");}
+        if(b7b.memoryTurns()==0){pass++;System.out.println("PASS  31 din purani baat hati");}
         else {fail++;System.out.println("FAIL  purani memory nahi hati");}
         // voice alternatives scoring: sahi wala chuno, pehla galat ho tab bhi
         ConversationBrain b8 = new ConversationBrain();
@@ -3453,6 +3453,89 @@ public class ParserTest {
                         "Ho gaya Boss")) { pass++;
             System.out.println("PASS  accessibility ask guard"); }
         else { fail++; System.out.println("FAIL  accessibility ask guard"); }
+
+
+        // v7.38: lambi yaad — khud fact, purani khoj, sawal/OTP save nahi
+        {
+            long now738 = 1700000000000L;
+            String mem = "";
+            mem = LongMemory.merge(mem, "mera naam Sumit hai", now738);
+            mem = LongMemory.merge(mem, "mujhe purane gaane bahut pasand hai", now738);
+            mem = LongMemory.merge(mem, "main Baragaon me rehta hoon", now738);
+            mem = LongMemory.merge(mem, "mera birthday 5 May hai", now738);
+            mem = LongMemory.merge(mem, "kal mujhe Delhi jana hai", now738);
+            mem = LongMemory.merge(mem, "mera naam kya hai", now738);
+            mem = LongMemory.merge(mem, "yaad rakho mera otp 123456 hai", now738);
+            String facts = LongMemory.factsText(mem);
+            boolean okFacts = facts.contains("sumit") && facts.contains("gaane")
+                    && facts.contains("baragaon") && facts.contains("5 may")
+                    && facts.contains("delhi") && !facts.contains("123456")
+                    && LongMemory.factCount(mem) == 5;
+            // naam badla to purana hata, naya raha
+            String mem2 = LongMemory.merge(mem, "mera naam Rahul hai", now738 + 1000);
+            boolean okUpdate = LongMemory.factsText(mem2).contains("rahul")
+                    && !LongMemory.factsText(mem2).contains("sumit");
+            // kai din purani chat khojkar mili
+            java.util.List<String[]> hist = new java.util.ArrayList<>();
+            hist.add(new String[]{"u", "mujhe kesariya gana bahut pasand hai",
+                    String.valueOf(now738 - 5L * 86400000L)});
+            hist.add(new String[]{"a", "Theek hai Boss", String.valueOf(now738 - 5L * 86400000L)});
+            hist.add(new String[]{"u", "youtube kholo", String.valueOf(now738)});
+            String ctx = LongMemory.contextFor(mem, hist,
+                    "mera pasandeeda gana kaun sa hai kesariya", now738);
+            boolean okSearch = ctx.contains("kesariya") && ctx.contains("5 din pehle")
+                    && ctx.contains("yaad rakhi baatein");
+            boolean okVoice = Ssml.pitchDelta("kaisi ho?") > 0
+                    && Ssml.rateDelta("wah!") > 0 && Ssml.rateDelta("kaisi ho?") < 0
+                    && Ssml.pauseMs("theek hai.") >= 300;
+            if (okFacts && okUpdate && okSearch && okVoice) { pass++;
+                System.out.println("PASS  v7.38 lambi yaad + natural voice"); }
+            else { fail++; System.out.println("FAIL  v7.38 memory facts=" + okFacts
+                    + " update=" + okUpdate + " search=" + okSearch
+                    + " voice=" + okVoice + " ctx=" + ctx); }
+        }
+
+        // v7.39 robot/call toggle/sunna/photo-screen/haal sirf poochhne par
+        {
+            boolean okPhoto = CommandParser.parse("photo dekho").action.equals("PHOTO_SEE")
+                    && CommandParser.parse("photo me kya hai").action.equals("PHOTO_SEE")
+                    && CommandParser.parse("tasveer dekho").action.equals("PHOTO_SEE")
+                    && CommandParser.parse("screen dekho").action.equals("SCREEN_READ");
+            boolean okHaal = CommandParser.parse("subah ka haal batao").action.equals("DAILY_BRIEFING")
+                    && CommandParser.parse("aaj ka haal batao").action.equals("DAILY_BRIEFING");
+            // halki awaaz + ek tez click: RMS gain se awaaz upar aaye
+            byte[] pcm = new byte[16000 * 2];
+            for (int i = 0; i < 16000; i++) {
+                int v = (i > 4000 && i < 12000)
+                        ? (int) (Math.sin(i * 0.3) * 500) : 0;
+                if (i == 2000) v = 30000; // click
+                pcm[i*2] = (byte) (v & 0xff);
+                pcm[i*2+1] = (byte) ((v >> 8) & 0xff);
+            }
+            byte[] out = VoiceFix.normalizePcm(pcm);
+            int peak = 0; long sumSq = 0; int cnt = 0;
+            for (int i = 0; i + 1 < out.length; i += 2) {
+                int v = (out[i] & 0xff) | (out[i+1] << 8);
+                if (v > 32767) v -= 65536;
+                peak = Math.max(peak, Math.abs(v));
+                if (Math.abs(v) > 1000) { sumSq += (long) v * v; cnt++; }
+            }
+            double rmsOut = cnt == 0 ? 0 : Math.sqrt((double) sumSq / cnt);
+            boolean okAudio = out.length < pcm.length && rmsOut > 2500
+                    && peak <= 32767;
+            boolean okBias = VoiceFix.BIAS_WORDS.length >= 30
+                    && java.util.Arrays.asList(VoiceFix.BIAS_WORDS)
+                            .contains("a1mau");
+            boolean okPrompt = VisionBrain.promptFor(true, "")
+                    .contains("screen") && VisionBrain.promptFor(false, "")
+                    .contains("photo");
+            if (okPhoto && okHaal && okAudio && okBias && okPrompt) { pass++;
+                System.out.println("PASS  v7.39 photo/screen + haal + sunna"); }
+            else { fail++; System.out.println("FAIL  v7.39 photo=" + okPhoto
+                    + " haal=" + okHaal + " audio=" + okAudio
+                    + " rms=" + rmsOut + " bias=" + okBias
+                    + " prompt=" + okPrompt); }
+        }
 
         System.out.println("\nRESULT: "+pass+" passed, "+fail+" failed");
         if(fail>0) System.exit(1);

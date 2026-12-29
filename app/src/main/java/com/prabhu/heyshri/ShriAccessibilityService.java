@@ -145,6 +145,47 @@ public class ShriAccessibilityService extends AccessibilityService {
         return Build.VERSION.SDK_INT >= 28
                 && performGlobalAction(GLOBAL_ACTION_TAKE_SCREENSHOT);
     }
+
+    public interface BitmapCallback {
+        void onBitmap(android.graphics.Bitmap bmp);
+    }
+
+    /** Screen ki photo dimag ko samajhne ke liye (v7.39) —
+     *  sirf user ke "screen dekho" bolne par, save nahi hoti. */
+    public void captureBitmap(BitmapCallback cb) {
+        if (Build.VERSION.SDK_INT < 30) { cb.onBitmap(null); return; }
+        try {
+            takeScreenshot(android.view.Display.DEFAULT_DISPLAY,
+                    getMainExecutor(),
+                    new TakeScreenshotCallback() {
+                        @Override public void onSuccess(
+                                ScreenshotResult result) {
+                            android.graphics.Bitmap bmp = null;
+                            try {
+                                android.hardware.HardwareBuffer hb =
+                                        result.getHardwareBuffer();
+                                android.graphics.Bitmap hw =
+                                        android.graphics.Bitmap
+                                                .wrapHardwareBuffer(hb,
+                                                        result.getColorSpace());
+                                if (hw != null) {
+                                    bmp = hw.copy(
+                                            android.graphics.Bitmap.Config
+                                                    .ARGB_8888, false);
+                                    hw.recycle();
+                                }
+                                hb.close();
+                            } catch (Throwable ignored) {}
+                            cb.onBitmap(bmp);
+                        }
+                        @Override public void onFailure(int errorCode) {
+                            cb.onBitmap(null);
+                        }
+                    });
+        } catch (Throwable t) {
+            cb.onBitmap(null);
+        }
+    }
     public boolean lock() {
         return Build.VERSION.SDK_INT >= 28
                 && performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN);

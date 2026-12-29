@@ -46,6 +46,17 @@ final class Ssml {
         return 0f;
     }
 
+    /** Offline awaaz: jumle ke hisaab se raftaar ka farq (v7.38
+     *  natural): sawal halka dheere, khushi halki tez. */
+    static float rateDelta(String sentence) {
+        if (sentence == null) return 0f;
+        String t = sentence.trim();
+        if (t.endsWith("?")) return -0.03f;
+        if (t.endsWith("!")) return 0.04f;
+        if (t.length() > 90) return 0.02f;
+        return 0f;
+    }
+
     /** Offline awaaz: jumle ke baad thahraav (ms). */
     static long pauseMs(String sentence) {
         if (sentence == null) return 180;
