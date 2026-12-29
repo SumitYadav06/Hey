@@ -4,6 +4,7 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
+import android.graphics.BlurMaskFilter;
 import android.graphics.RectF;
 import android.graphics.SweepGradient;
 import android.view.View;
@@ -22,6 +23,8 @@ public class EdgeGlowView extends View {
     public EdgeGlowView(Context c) {
         super(c);
         paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeCap(Paint.Cap.ROUND);
+        paint.setStrokeJoin(Paint.Join.ROUND);
         setSoundEffectsEnabled(false);
     }
 
@@ -49,36 +52,52 @@ public class EdgeGlowView extends View {
         float dt = lastNs == 0 ? 0.016f
                 : Math.min(0.05f, (now - lastNs) / 1e9f);
         lastNs = now;
-        angle = (angle + dt * 45f) % 360f;
+        angle = (angle + dt * 28f) % 360f;
         fade += ((running ? 1f : 0f) - fade) * Math.min(1f, dt * (running ? 4f : 1.2f)); // band dheere, lamba glow
         if (fade < 0.01f && !running) return;
         float d = getResources().getDisplayMetrics().density;
-        // Bahar naram chauda glow, andar saaf patli rekha.
-        float pulse = 0.85f + 0.15f * (float) Math.sin(angle * Math.PI / 90f);
-        drawEdge(canvas, w, h, 34f * d, (int) (55 * fade * pulse));
-        drawEdge(canvas, w, h, 18f * d, (int) (110 * fade * pulse));
-        drawEdge(canvas, w, h, 6f * d, (int) (235 * fade));
+        // v7.32: koi hard line nahi — bahut si halki parat,
+        // kinare se andar tak alpha dheere-dheere ghata hua,
+        // blur ke saath. Corner par sakht rekha nahi banegi.
+        float pulse = 0.9f + 0.1f * (float) Math.sin(angle * Math.PI / 90f);
+        for (int i = 0; i < 14; i++) {
+            float t = i / 13f;                 // 0 bahar, 1 andar
+            float stroke = (52f - 44f * t) * d;
+            int alpha = (int) ((10 + 95 * t * t) * fade * pulse);
+            drawEdge(canvas, w, h, stroke, alpha, (16f - 9f * t) * d);
+        }
         if (isShown()) postInvalidateOnAnimation();
     }
 
+    public boolean isGlowing() { return running; }
+
     private void drawEdge(Canvas canvas, int w, int h,
-                          float stroke, int alpha) {
+                          float stroke, int alpha, float blur) {
+        // Rang bhi dheere badle: beech ke rang jode, achanak
+        // kataav nahi (screenshot jaisa soft reflection).
         int[] colors = {
-                Color.argb(alpha, 0, 220, 255),
+                Color.argb(alpha, 0, 215, 255),
+                Color.argb(alpha, 70, 140, 255),
                 Color.argb(alpha, 150, 80, 255),
-                Color.argb(alpha, 255, 80, 190),
+                Color.argb(alpha, 215, 70, 230),
+                Color.argb(alpha, 255, 80, 170),
+                Color.argb(alpha, 255, 130, 90),
                 Color.argb(alpha, 255, 190, 60),
-                Color.argb(alpha, 0, 220, 255)};
+                Color.argb(alpha, 140, 220, 120),
+                Color.argb(alpha, 0, 215, 255)};
         SweepGradient g = new SweepGradient(w / 2f, h / 2f, colors, null);
         android.graphics.Matrix m = new android.graphics.Matrix();
         m.setRotate(angle, w / 2f, h / 2f);
         g.setLocalMatrix(m);
         paint.setShader(g);
         paint.setStrokeWidth(stroke);
+        paint.setMaskFilter(new BlurMaskFilter(
+                Math.max(1f, blur), BlurMaskFilter.Blur.NORMAL));
         float inset = stroke / 2f;
         RectF r = new RectF(inset, inset, w - inset, h - inset);
-        float rad = 26f * getResources().getDisplayMetrics().density;
+        float rad = 42f * getResources().getDisplayMetrics().density;
         canvas.drawRoundRect(r, rad, rad, paint);
+        paint.setMaskFilter(null);
         paint.setShader(null);
     }
 }

@@ -159,6 +159,13 @@ public class OverlayService extends Service {
             if (box != null) box.setVisibility(hidden && !expanded
                     ? View.GONE : View.VISIBLE);
             goForeground(listening); // notification label badlo
+            // v7.32: robot dikhte hi khud sunna shuru — type
+            // karne ki zarurat nahi.
+            if (!hidden && !listening && !orbBusy) {
+                orbBusy = true;
+                final int s0 = session;
+                ui.post(() -> { if (s0 == session) startListening(); });
+            }
             return START_STICKY;
         }
         if (ACTION_STOP.equals(action)) {
@@ -216,12 +223,15 @@ public class OverlayService extends Service {
         }
         if (ACTION_ORB_LISTEN.equals(action)) {
             String cmd = intent.getStringExtra("command");
-            if (orbBusy) {
+            if (orbBusy && (listening || expanded)) {
                 // Command gayab na ho: session khatm hote hi chalega.
                 if (cmd != null && cmd.trim().length() >= 3)
                     pendingWakeCmd = cmd.trim();
                 return START_STICKY;
             }
+            // v7.32: busy atka ho par sun/bol na raha ho to robot
+            // ON hote hi sunna shuru karo, type na karna pade.
+            orbBusy = false;
             orbBusy = true; // posted kaam se pehle hi busy mark
             final int s0 = session;
             if (cmd != null && cmd.trim().length() >= 3) {
@@ -292,7 +302,9 @@ public class OverlayService extends Service {
         android.content.SharedPreferences sp =
                 getSharedPreferences("shri", MODE_PRIVATE);
         lp.x = sp.getInt("overlay_x", 16);
-        lp.y = sp.getInt("overlay_y", 320);
+        // v7.32: pehli baar robot neeche-right, popup upar.
+        int scrH = getResources().getDisplayMetrics().heightPixels;
+        lp.y = sp.getInt("overlay_y", Math.max(320, scrH - dp(260)));
         clampToScreen();
 
         orb.setOnTouchListener(new View.OnTouchListener() {
@@ -399,7 +411,14 @@ public class OverlayService extends Service {
         try {
             if (edgeGlow != null) {
                 edgeGlow.stopGlow();
-                edgeGlow.setVisibility(View.GONE);
+                // v7.32: turant GONE se glow kat jata tha — fade
+                // pura hone do, phir chhupao (smooth band).
+                final EdgeGlowView g = edgeGlow;
+                ui.postDelayed(() -> {
+                    try {
+                        if (!g.isGlowing()) g.setVisibility(View.GONE);
+                    } catch (Throwable ignored) {}
+                }, 1100);
             }
         } catch (Throwable ignored) {}
     }
@@ -500,7 +519,9 @@ public class OverlayService extends Service {
             lp.gravity = Gravity.TOP | Gravity.END;
             lp.width = WindowManager.LayoutParams.WRAP_CONTENT;
             lp.x = sp.getInt("overlay_x", 16);
-            lp.y = sp.getInt("overlay_y", 320);
+            // v7.32: pehli baar robot neeche-right, popup upar.
+        int scrH = getResources().getDisplayMetrics().heightPixels;
+        lp.y = sp.getInt("overlay_y", Math.max(320, scrH - dp(260)));
             clampToScreen();
             try { wm.updateViewLayout(box, lp); } catch (Exception ignored) {}
         }

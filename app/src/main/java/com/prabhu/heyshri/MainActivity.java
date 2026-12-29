@@ -5926,8 +5926,10 @@ public class MainActivity extends Activity {
             toast("Floating button band kar diya Boss");
         } else {
             try {
-                startForegroundService(new Intent(this, OverlayService.class));
-                toast("Floating mic button ON hai Boss 🎈 Upar corner mein dikhega");
+                // v7.32: robot ON hote hi khud sunegi.
+                startForegroundService(new Intent(this, OverlayService.class)
+                        .setAction(OverlayService.ACTION_ORB_LISTEN));
+                toast("Robot ON hai Boss 🎈 Boliye, sun rahi hai");
             } catch (Throwable e) {
                 toast("Floating button start nahi hua Boss, dobara try karein");
                 if (floatingSwitch != null) {
@@ -10608,6 +10610,26 @@ public class MainActivity extends Activity {
         };
     }
 
+    /** Search button na mile to seedha search link usi app me. */
+    private boolean openDirectSearch(String appLabel, String name) {
+        try {
+            String q = android.net.Uri.encode(name.trim());
+            String url = null; String pkg = null;
+            if ("Facebook".equals(appLabel)) {
+                url = "https://www.facebook.com/search/top/?q=" + q;
+                pkg = "com.facebook.katana";
+            } else if ("Instagram".equals(appLabel)) {
+                url = "https://www.instagram.com/explore/search/keyword/?q=" + q;
+                pkg = "com.instagram.android";
+            } else return false;
+            Intent i = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url));
+            i.setPackage(pkg);
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(i);
+            return true;
+        } catch (Throwable t) { return false; }
+    }
+
     private void inAppSearch(String[] pkgs, String name,
                              String okMsg, String appLabel) {
         inAppSearch(pkgs, name, okMsg, appLabel, null);
@@ -10619,15 +10641,16 @@ public class MainActivity extends Activity {
                              String okMsg, String appLabel,
                              Runnable onOpened) {
         final int gen = turnGen;
-        final long t0 = System.currentTimeMillis();
+        final long[] t0 = {System.currentTimeMillis()};
         final int[] phase = {0};   // 0 search kholo, 1 naam likho, 2 result
         final boolean[] backTried = {false};
+        final boolean[] directTried = {false};
         final int[] resultScrolls = {0};
         final long[] lastScrollAt = {0};
         final Runnable[] step = new Runnable[1];
         step[0] = () -> {
             if (gen != turnGen) return;
-            long el = System.currentTimeMillis() - t0;
+            long el = System.currentTimeMillis() - t0[0];
             ShriAccessibilityService a = ShriAccessibilityService.instance;
             boolean ok = false;
             try {
@@ -10672,6 +10695,17 @@ public class MainActivity extends Activity {
             // scroll samet kul 18s.
             long limit = phase[0] == 0 ? 5000 : phase[0] == 1 ? 8000 : 18000;
             if (el < limit) { ui.postDelayed(step[0], 220); return; }
+            // v7.32: search na khule/likha na jaye to wahi rukna
+            // nahi — seedha search link usi app me kholo, screen
+            // dekhkar result dabao, phir aage ka kaam (reel like).
+            if (phase[0] < 2 && !directTried[0]
+                    && openDirectSearch(appLabel, name)) {
+                directTried[0] = true;
+                phase[0] = 2;
+                t0[0] = System.currentTimeMillis() - 2000;
+                ui.postDelayed(step[0], 700);
+                return;
+            }
             // Sachha jawab, kam shabdon me: jis kadam par atki,
             // wahi batao. "Tap kar dijiye" kabhi nahi.
             String fail = phase[0] == 0
