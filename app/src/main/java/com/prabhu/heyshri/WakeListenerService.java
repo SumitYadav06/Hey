@@ -858,12 +858,18 @@ public class WakeListenerService extends Service {
             // "Hey Modi ki reel like karo": Modi kaam ka naam hai,
             // assistant ka naam nahi — command yahin se hai.
             skip = first;
-        } else if (first + 2 < t.length
-                && isWakeSurname(t[first + 1])
+        } else if (first + 2 == t.length
+                && !t[first].matches("siri|shri|shree|max|seeri|shiri")
                 && !isWakeCommandStart(t[first + 1])
+                && !isWakePossessive(t[first + 1])) {
+            skip = first + 2; // sirf do-shabd naam: Hey Priya Sharma
+        } else if (first + 2 < t.length
+                && !t[first].matches("siri|shri|shree|max|seeri|shiri")
+                && !isWakeCommandStart(t[first + 1])
+                && !isWakePossessive(t[first + 1])
                 && !isWakePossessive(t[first + 2])
                 && isWakeCommandStart(t[first + 2])) {
-            skip = first + 2; // do-shabd naam: Hey Priya Sharma ...
+            skip = first + 2; // do-shabd naam, koi bhi: Hey Baby Doll ...
         } else {
             skip = first + 1; // ek-shabd naam, koi bhi
         }
@@ -871,7 +877,7 @@ public class WakeListenerService extends Service {
         // shabd bhi hai: "है कोई घर पर" par wake nahi. Naam ke
         // baad asal command ho, ya sirf naam ho, tabhi jago.
         String origTrigger = wordAt(orig.trim(), at);
-        if ("है".equals(origTrigger)) {
+        if ("है".equals(origTrigger) || "hai".equals(origTrigger)) {
             String nm = t[first];
             if (nm.matches("कोइ|कोई|कुछ|ये|वो|वह|यह|घर|काम|बात|समय|"
                     + "koi|kuch|ye|wo|ghar|kaam|baat|samay")) return null;
@@ -898,8 +904,9 @@ public class WakeListenerService extends Service {
 
     private static boolean isHeyTrigger(String t) {
         return t.equals("hey") || t.equals("heyy") || t.equals("hay")
+                || t.equals("hai") || t.equals("he")
                 || t.equals("hello") || t.equals("hi")
-                || t.equals("हे") || t.equals("हाय")
+                || t.equals("हे") || t.equals("हाय") || t.equals("ए")
                 || t.equals("हेलो") || t.equals("हैलो")
                 || (t.startsWith("hey") && t.length() > 4);
     }

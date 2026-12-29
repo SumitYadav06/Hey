@@ -662,12 +662,18 @@ public final class CommandParser {
                     || (first + 1 < t.length
                         && isParserPossessive(t[first + 1]))) {
                 skip = first;
-            } else if (first + 2 < t.length
-                    && isParserSurname(t[first + 1])
+            } else if (first + 2 == t.length
+                    && !wakeNames().contains(t[first])
                     && !isParserCommandStart(t[first + 1])
+                    && !isParserPossessive(t[first + 1])) {
+                skip = first + 2; // sirf do-shabd naam
+            } else if (first + 2 < t.length
+                    && !wakeNames().contains(t[first])
+                    && !isParserCommandStart(t[first + 1])
+                    && !isParserPossessive(t[first + 1])
                     && !isParserPossessive(t[first + 2])
                     && isParserCommandStart(t[first + 2])) {
-                skip = first + 2;
+                skip = first + 2; // do-shabd naam, koi bhi
             } else {
                 skip = first + 1;
             }
@@ -714,7 +720,7 @@ public final class CommandParser {
         // saath hello/hi upar wale niyam se hat jata hai.
         return t.equals("hey") || t.equals("heyy") || t.equals("hay")
                 || t.equals("hai")
-                || t.equals("हे") || t.equals("हाय")
+                || t.equals("हे") || t.equals("हाय") || t.equals("ए")
                 || (t.startsWith("hey") && t.length() > 4
                     && !t.equals("heyday"));
     }

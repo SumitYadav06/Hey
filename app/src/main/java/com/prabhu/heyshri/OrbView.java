@@ -12,7 +12,10 @@ import android.graphics.Shader;
 import android.view.View;
 
 /**
- * Floating robot (v7.21) — gol circle wala orb band, ab apna
+ * Floating robot (v7.35) — har haalat ka alag animation:
+ * soya (band aankhein, Zzz, jhuka sir), sunna (kaan se lehar,
+ * badi aankhein), bolna (khula munh, haath hilte, note),
+ * sochna (upar dekhti aankhein, soch ke bulbule, haath thuddi par).
  * original chhota robot: antenna, kaan, chehra-screen par
  * chamakti aankhein, munh ki jagah awaaz wali lehar, chhota
  * shareer. Koi copy asset nahi, sab code se banta hai.
@@ -102,9 +105,18 @@ public class OrbView extends View {
         float cx = w / 2f;
         // Bolte/sunte halka sa upar-neeche, idle bilkul shaant
         awake += ((state == 0 ? 0.22f : 1f) - awake) * 0.06f; // idle bhi animated, poora stop nahi
-        float bob = (float) Math.sin(t * (0.9 + awake * 1.5))
-                * (0.7f + awake * 0.9f) * u - smooth * 2.2f * u;
+        float bob = state == 0 ? (float) Math.sin(t * 0.8) * 0.8f * u
+                : state == 1 ? (float) Math.sin(t * 2.2) * 0.7f * u
+                : state == 2 ? Math.abs((float) Math.sin(t * 5.2)) * -2.6f * u
+                : (float) Math.sin(t * 1.4) * 1.1f * u;
         float top = h / 2f - 50f * u + bob;
+        // Sir ka jhukaav har haalat me alag
+        float tilt = state == 0 ? -5f + (float) Math.sin(t * 0.8) * 1.5f
+                : state == 3 ? 6f + (float) Math.sin(t * 1.4) * 2f
+                : state == 2 ? (float) Math.sin(t * 5.2) * 2.5f
+                : (float) Math.sin(t * 2.2) * 1.2f;
+        cv.save();
+        cv.rotate(tilt, cx, top + 62f * u);
 
         // peeche naram roshni (gol orb nahi, sirf halki chamak)
         p.setStyle(Paint.Style.FILL);
@@ -128,21 +140,32 @@ public class OrbView extends View {
         cv.drawOval(tmp, p);
 
         // ---- baahen (shareer ke peeche) ----
-        float armSwing = awake * (float) Math.sin(t * 6.0)
-                * (state == 2 ? 7f : 3.5f) * u;
+        float armSwing = (float) Math.sin(t * 6.0) * 7f * u;
+        float lx, ly, rx, ry;
+        if (state == 0) {          // soya: baahen dheeli neeche
+            lx = cx - 30f * u; ly = top + 90f * u;
+            rx = cx + 30f * u; ry = top + 90f * u;
+        } else if (state == 1) {   // sunna: ek haath kaan ke paas
+            lx = cx - 33f * u; ly = top + 84f * u;
+            rx = cx + 35f * u; ry = top + 52f * u
+                    + (float) Math.sin(t * 3.0) * 1.5f * u;
+        } else if (state == 3) {   // sochna: haath thuddi par
+            lx = cx - 33f * u; ly = top + 84f * u;
+            rx = cx + 17f * u; ry = top + 63f * u;
+        } else {                   // bolna: dono haath baari-baari upar
+            lx = cx - 36f * u; ly = top + 74f * u + armSwing;
+            rx = cx + 36f * u; ry = top + 74f * u - armSwing;
+        }
         p.setStrokeCap(Paint.Cap.ROUND);
         p.setStyle(Paint.Style.STROKE);
         p.setStrokeWidth(8f * u);
         p.setColor(pal[2]);
-        cv.drawLine(cx - 20f * u, top + 74f * u,
-                cx - 33f * u, top + 84f * u + armSwing, p);
-        cv.drawLine(cx + 20f * u, top + 74f * u,
-                cx + 33f * u, top + 84f * u - armSwing, p);
-        // haath
+        cv.drawLine(cx - 20f * u, top + 74f * u, lx, ly, p);
+        cv.drawLine(cx + 20f * u, top + 74f * u, rx, ry, p);
         p.setStyle(Paint.Style.FILL);
         p.setColor(pal[0]);
-        cv.drawCircle(cx - 34f * u, top + 85f * u + armSwing, 5f * u, p);
-        cv.drawCircle(cx + 34f * u, top + 85f * u - armSwing, 5f * u, p);
+        cv.drawCircle(lx, ly, 5f * u, p);
+        cv.drawCircle(rx, ry, 5f * u, p);
 
         // ---- pair (v7.26) ----
         float legSwing = awake * (float) Math.sin(t * 6.0)
@@ -186,17 +209,19 @@ public class OrbView extends View {
         p.setStyle(Paint.Style.STROKE);
         p.setStrokeWidth(3.4f * u);
         p.setColor(pal[0]);
-        float sway = awake * (float) Math.sin(t * 3.2) * 3f * u;
-        cv.drawLine(cx, top + 16f * u, cx + sway, top + 6f * u, p);
+        float sway = state == 0 ? 7f * u
+                : awake * (float) Math.sin(t * 3.2) * 3f * u;
+        float antY = state == 0 ? top + 11f * u : top + 6f * u;
+        cv.drawLine(cx, top + 16f * u, cx + sway, antY, p);
         p.setStyle(Paint.Style.FILL);
         float tip = (5.2f + smooth * 2.4f) * u;
         p.setColor(Color.argb(90, Color.red(pal[0]),
                 Color.green(pal[0]), Color.blue(pal[0])));
-        cv.drawCircle(cx + sway, top + 5f * u, tip * 1.9f, p);
+        cv.drawCircle(cx + sway, antY - 1f * u, tip * 1.9f, p);
         p.setColor(pal[0]);
-        cv.drawCircle(cx + sway, top + 5f * u, tip, p);
+        cv.drawCircle(cx + sway, antY - 1f * u, tip, p);
         p.setColor(Color.argb(220, 255, 255, 255));
-        cv.drawCircle(cx + sway - tip * 0.3f, top + 5f * u - tip * 0.3f,
+        cv.drawCircle(cx + sway - tip * 0.3f, antY - 1f * u - tip * 0.3f,
                 tip * 0.32f, p);
 
         // ---- kaan ----
@@ -207,6 +232,25 @@ public class OrbView extends View {
         p.setColor(pal[0]);
         cv.drawCircle(cx - 34.5f * u, top + 44f * u, 2.6f * u, p);
         cv.drawCircle(cx + 34.5f * u, top + 44f * u, 2.6f * u, p);
+
+        // sunte waqt kaan se awaaz ki lehar phailti
+        if (state == 1) {
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeCap(Paint.Cap.ROUND);
+            for (int i = 0; i < 3; i++) {
+                float ph = (t * 0.9f + i / 3f) % 1f;
+                float rr = (8f + ph * 16f) * u;
+                p.setStrokeWidth(2.2f * u);
+                p.setColor(Color.argb((int) ((1f - ph) * 200),
+                        130, 245, 255));
+                tmp.set(cx - 36f * u - rr, top + 44f * u - rr,
+                        cx - 36f * u + rr, top + 44f * u + rr);
+                cv.drawArc(tmp, 110f, 140f, false, p);
+                tmp.set(cx + 36f * u - rr, top + 44f * u - rr,
+                        cx + 36f * u + rr, top + 44f * u + rr);
+                cv.drawArc(tmp, -70f, 140f, false, p);
+            }
+        }
 
         // ---- sir ----
         LinearGradient headG = new LinearGradient(cx - 32f * u,
@@ -246,21 +290,34 @@ public class OrbView extends View {
                 * (1f + smooth * 0.15f);
         float eyeW = 6.4f * u;
         float eyeY = top + 36f * u;
-        float look = awake * (float) Math.sin(t * (state == 3 ? 1.7 : 0.8))
-                * (state == 3 ? 3.2f : 1.6f) * u;
+        float look = state == 3 ? 4.5f * u
+                : awake * (float) Math.sin(t * 0.8) * 1.6f * u;
+        float lookY = state == 3 ? -3.5f * u : 0f; // sochna: upar dekhe
         for (int side = -1; side <= 1; side += 2) {
             float ex = cx + side * 11.5f * u + look;
+            if (state == 0) {
+                // soya: band aankh ki naram rekha
+                p.setStyle(Paint.Style.STROKE);
+                p.setStrokeCap(Paint.Cap.ROUND);
+                p.setStrokeWidth(2.6f * u);
+                p.setColor(pal[0]);
+                path.reset();
+                path.moveTo(ex - 5f * u, eyeY);
+                path.quadTo(ex, eyeY + 3.5f * u, ex + 5f * u, eyeY);
+                cv.drawPath(path, p);
+                continue;
+            }
             // chamak
             p.setColor(Color.argb(80, Color.red(pal[0]),
                     Color.green(pal[0]), Color.blue(pal[0])));
-            cv.drawCircle(ex, eyeY, eyeW * 1.35f, p);
-            roundRect(cv, ex - eyeW / 2f, eyeY - eyeH / 2f,
-                    ex + eyeW / 2f, eyeY + eyeH / 2f,
+            cv.drawCircle(ex, eyeY + lookY, eyeW * 1.35f, p);
+            roundRect(cv, ex - eyeW / 2f, eyeY + lookY - eyeH / 2f,
+                    ex + eyeW / 2f, eyeY + lookY + eyeH / 2f,
                     eyeW / 2f, pal[0]);
             if (eyeOpen > 0.5f) {
                 p.setColor(Color.argb(235, 255, 255, 255));
-                cv.drawCircle(ex - eyeW * 0.16f, eyeY - eyeH * 0.22f,
-                        1.5f * u, p);
+                cv.drawCircle(ex - eyeW * 0.16f,
+                        eyeY + lookY - eyeH * 0.22f, 1.5f * u, p);
             }
         }
         // gaal
@@ -272,9 +329,33 @@ public class OrbView extends View {
                 top + 49.5f * u);
         cv.drawOval(tmp, p);
 
+        if (state == 3) { // sochna: uthi hui bhavein
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeCap(Paint.Cap.ROUND);
+            p.setStrokeWidth(2.4f * u);
+            p.setColor(Color.argb(230, 255, 255, 255));
+            cv.drawLine(cx - 16f * u, top + 28f * u,
+                    cx - 7f * u, top + 26f * u, p);
+            cv.drawLine(cx + 7f * u, top + 26f * u,
+                    cx + 16f * u, top + 28f * u, p);
+        }
+
         // ---- munh: awaaz wali lehar / muskurahat ----
         float mouthY = top + 54f * u;
-        if (state == 1 || state == 2) {
+        if (state == 2) {
+            // bolna: khula munh awaaz ke saath khulta-band hota
+            float mh = (3f + smooth * 9f
+                    + Math.abs((float) Math.sin(t * 9.0)) * 3f) * u;
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(Color.argb(245, 255, 255, 255));
+            tmp.set(cx - 6f * u, mouthY - mh / 2f,
+                    cx + 6f * u, mouthY + mh / 2f);
+            cv.drawOval(tmp, p);
+            p.setColor(Color.argb(200, 255, 120, 190));
+            tmp.set(cx - 3.5f * u, mouthY + mh * 0.08f,
+                    cx + 3.5f * u, mouthY + mh / 2f);
+            cv.drawOval(tmp, p);
+        } else if (state == 1) {
             p.setStyle(Paint.Style.FILL);
             int bars = 7;
             float gap = 4.6f * u, bw = 2.6f * u;
@@ -309,6 +390,33 @@ public class OrbView extends View {
             cv.drawPath(path, p);
         }
 
+        if (state == 3) { // soch ke bulbule upar uthte
+            p.setStyle(Paint.Style.FILL);
+            for (int i = 0; i < 3; i++) {
+                float ph = (t * 0.7f + i / 3f) % 1f;
+                float br = (2.5f + i * 1.8f) * u;
+                p.setColor(Color.argb((int) ((1f - ph) * 210),
+                        255, 225, 155));
+                cv.drawCircle(cx + 34f * u + ph * 10f * u,
+                        top + 18f * u - ph * 22f * u, br, p);
+            }
+            p.setColor(Color.argb(235, 255, 225, 155));
+            p.setTextSize(13f * u);
+            cv.drawText("?", cx + 38f * u, top + 2f * u, p);
+        }
+        if (state == 2) { // bolte waqt sur ke note udte
+            p.setStyle(Paint.Style.FILL);
+            p.setTextSize(11f * u);
+            for (int i = 0; i < 3; i++) {
+                float ph = (t * 0.55f + i / 3f) % 1f;
+                p.setColor(Color.argb((int) ((1f - ph) * 220),
+                        255, 175, 240));
+                cv.drawText(i % 2 == 0 ? "\u266a" : "\u266b",
+                        cx + (i - 1) * 30f * u + (float) Math.sin(
+                                t * 3 + i) * 4f * u,
+                        top + 30f * u - ph * 30f * u, p);
+            }
+        }
         // jaaga ho to rang-birange taare chaaron or ghoomte
         if (awake > 0.05f) {
             for (int i = 0; i < 6; i++) {
@@ -335,6 +443,7 @@ public class OrbView extends View {
                         top + 22f * u - ph * 18f * u, p);
             }
         }
+        cv.restore();
         if (!isShown()) return;
         if (state == 0) {
             postInvalidateDelayed(50); // ek jagah animated rahe

@@ -43,7 +43,7 @@ mkdir -p app/src/main/assets
 [ -f app/src/main/assets/vosk-model-small-hi-0.22.zip ] || curl -fsSL -o app/src/main/assets/vosk-model-small-hi-0.22.zip https://alphacephei.com/vosk/models/vosk-model-small-hi-0.22.zip
 $BT/aapt2 link -o build/unsigned.apk -I $AJAR --manifest app/src/main/AndroidManifest.xml \
   -A app/src/main/assets \
-  --min-sdk-version 26 --target-sdk-version 34 --version-code 89 --version-name 7.33 \
+  --min-sdk-version 26 --target-sdk-version 34 --version-code 91 --version-name 7.35 \
   --java build/gen build/res.zip
 $JAVA_HOME/bin/javac -encoding UTF-8 -source 17 -target 17 -cp $AJAR:$VOSK_JAR:$JNA_JAR -d build/classes \
   $(find app/src/main/java build/gen -name '*.java')

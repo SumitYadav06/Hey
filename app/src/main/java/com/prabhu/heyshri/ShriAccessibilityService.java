@@ -75,7 +75,9 @@ public class ShriAccessibilityService extends AccessibilityService {
         if (s == null || pkg == null) return false;
         for (String part : s.split(":")) {
             String x = part.trim();
-            if (x.contains(pkg) && x.contains("ShriAccessibilityService"))
+            // Hamari package ki ek hi accessibility service hai;
+            // naam ka roop phone par badle to bhi ON hi mano (v7.34).
+            if (x.contains(pkg))
                 return true;
         }
         return false;

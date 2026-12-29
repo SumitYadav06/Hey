@@ -63,6 +63,7 @@ public class MainActivity extends Activity {
     private volatile java.util.List<ResolveInfo> appCache = null;
     private TextureView videoBg;
     private CirclePatternView pattern;
+    private TextView callBtn; // v7.34 neeche beech bada gol call button
     private android.view.Surface bgSurface;
     private ImageView posterBg;
     private View glowOverlay;
@@ -745,13 +746,16 @@ public class MainActivity extends Activity {
                 new LinearLayout.LayoutParams(dp(112), dp(82)));
         col.addView(greetRow);
 
-        // Beech me mast circle pattern: tap = side wala overlay
+        // v7.35: mic pattern face par nahi — chhota karke neeche
+        // baayein kone me, face poora saaf dikhe. Tap = overlay
         // robot ON, wahi "Boliye Boss" popup + kinare glow.
         FrameLayout liveSpace = new FrameLayout(this);
         pattern = new CirclePatternView(this);
-        int psz = dp(178);
+        int psz = dp(104);
         FrameLayout.LayoutParams plp = new FrameLayout.LayoutParams(psz, psz);
-        plp.gravity = Gravity.CENTER;
+        plp.gravity = Gravity.BOTTOM | Gravity.START;
+        plp.leftMargin = dp(2);
+        plp.bottomMargin = dp(2);
         liveSpace.addView(pattern, plp);
         liveSpace.setOnClickListener(v -> onPatternTap());
         pattern.setOnClickListener(v -> onPatternTap());
@@ -911,12 +915,6 @@ public class MainActivity extends Activity {
         pill.setBackground(glass(Color.argb(110, 35, 35, 95), Color.argb(90, 15, 30, 80),
                 28, Color.argb(150, 170, 130, 255)));
         pill.setPadding(dp(8), dp(4), dp(6), dp(4));
-        TextView callIcon = tv("☎", 18, Color.rgb(190, 215, 255), true);
-        callIcon.setGravity(Gravity.CENTER);
-        callIcon.setContentDescription("Bolkar bolo");
-        callIcon.setPadding(dp(8), dp(8), dp(4), dp(8));
-        callIcon.setOnClickListener(v -> startListening());
-        pill.addView(callIcon);
         input = new EditText(this);
         input.setHint(displayAssistantName() + " se kuch bhi poochho…");
         input.setHintTextColor(Color.rgb(165, 185, 220));
@@ -947,6 +945,25 @@ public class MainActivity extends Activity {
         sp.leftMargin = dp(8);
         row.addView(send, sp);
         col.addView(row);
+
+        // v7.34: neeche beech me bada gol call wala button
+        // (screenshot jaisa gulabi-neela gola, safed phone).
+        // Tap = wahi se sunna shuru, type karne ki zaroorat nahi.
+        FrameLayout callBar = new FrameLayout(this);
+        callBtn = tv("☎", 32, Color.WHITE, true);
+        callBtn.setGravity(Gravity.CENTER);
+        callBtn.setContentDescription("Call button — bolne ke liye dabaiye");
+        callBtn.setBackground(callBtnBg(0));
+        callBtn.setElevation(dp(10));
+        callBtn.setOnClickListener(v -> onCallButtonTap());
+        FrameLayout.LayoutParams cbp =
+                new FrameLayout.LayoutParams(dp(72), dp(72));
+        cbp.gravity = Gravity.CENTER;
+        callBar.addView(callBtn, cbp);
+        LinearLayout.LayoutParams callBarLp =
+                new LinearLayout.LayoutParams(-1, dp(84));
+        callBarLp.topMargin = dp(2);
+        col.addView(callBar, callBarLp);
 
         homeEdgeGlow = new EdgeGlowView(this);
         homeEdgeGlow.setClickable(false);
@@ -1493,6 +1510,8 @@ public class MainActivity extends Activity {
     /** Chhota message hamesha screen ke UPAR — input box kabhi nahi dhakta. */
     private void toast(String s) {
         if (s == null || s.isEmpty()) return;
+        if (accessibilityOn()
+                && ConversationBrain.isAccessibilityAsk(s)) return;
         if (Looper.myLooper() != Looper.getMainLooper()) {
             ui.post(() -> toast(s));
             return;
@@ -1820,6 +1839,41 @@ public class MainActivity extends Activity {
         } catch (Throwable ignored) {}
     }
 
+    /** Bade call button ka gola rang: sunte cyan, bolte gulabi. */
+    private GradientDrawable callBtnBg(int state) {
+        int[] colors = state == 1
+                ? new int[]{Color.rgb(0, 210, 255), Color.rgb(60, 90, 255)}
+                : state == 2
+                ? new int[]{Color.rgb(255, 80, 190), Color.rgb(150, 70, 255)}
+                : new int[]{Color.rgb(255, 90, 200), Color.rgb(90, 80, 255),
+                        Color.rgb(0, 190, 255)};
+        GradientDrawable g = new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR, colors);
+        g.setShape(GradientDrawable.OVAL);
+        g.setStroke(dp(2), Color.argb(220, 255, 255, 255));
+        return g;
+    }
+
+    /** Neeche wale bade call button par tap (v7.34): sunna shuru.
+     *  Pehle se sun rahi ho to dobara start nahi, wahi chalti rahe. */
+    private void onCallButtonTap() {
+        try {
+            if (callBtn != null) {
+                callBtn.animate().scaleX(0.9f).scaleY(0.9f)
+                        .setDuration(110)
+                        .withEndAction(() -> callBtn.animate()
+                                .scaleX(1f).scaleY(1f)
+                                .setDuration(160).start()).start();
+            }
+            if (listening) return;
+            stopSpeaking();
+            setOrbState(1, "Sun rahi hoon…");
+            startListening();
+        } catch (Throwable t) {
+            startListening();
+        }
+    }
+
     /** Beech wale pattern par tap (v7.23): overlay robot ON
      *  karke wahi sunegi. Permission na ho to seedha wahi
      *  setting khulegi, wapas aate hi robot khud chalu. */
@@ -1950,6 +2004,7 @@ public class MainActivity extends Activity {
     private void setOrbStateInner(int state, String text) {
         if (orb != null) orb.setState(state);
         if (pattern != null) pattern.setState(state);
+        if (callBtn != null) callBtn.setBackground(callBtnBg(state));
         if (glowOverlay != null) {
             int c = state == 1 ? Color.argb(42, 0, 210, 255)
                     : state == 2 ? Color.argb(42, 255, 90, 220)
@@ -1981,6 +2036,11 @@ public class MainActivity extends Activity {
 
     /** Home status kam shabdon me: Ready / Sun rahi / Bol rahi. */
     private String homeStatusText(int state, String text) {
+        // v7.34: Accessibility ON hai to permission mangne wala
+        // text status par kabhi nahi dikhega (screenshot bug).
+        if (text != null && accessibilityOn()
+                && ConversationBrain.isAccessibilityAsk(text))
+            return "Ready hoon Boss…";
         if (state == 1) return "Sun rahi hoon…";
         if (state == 2) return "Bol rahi hoon…";
         if (state == 3) return "Soch rahi hoon…";
@@ -2109,6 +2169,10 @@ public class MainActivity extends Activity {
     }
     private void addMsg(boolean user, String text, boolean speakIt) {
         if (text == null || text.trim().isEmpty()) return; // khaali bubble nahi
+        // v7.34: Accessibility ON ho to permission mangna band —
+        // dimag/koi bhi raasta aisa jawab de to chup-chaap rok do.
+        if (!user && accessibilityOn()
+                && ConversationBrain.isAccessibilityAsk(text)) return;
         // Jawab kam shabdon me (v7.14): lamba "YouTube par ye
         // ho gaya" nahi, bas "Ho gaya Boss".
         if (!user && text.startsWith("Ho gaya Boss"))
@@ -4187,7 +4251,31 @@ public class MainActivity extends Activity {
 
     private boolean accessibilityOn() {
         if (ShriAccessibilityService.instance != null) return true;
-        return ShriAccessibilityService.enabledInSettings(this);
+        if (ShriAccessibilityService.enabledInSettings(this)) return true;
+        // v7.34: kuch phone par settings string alag roop me aati
+        // hai — system ki enabled list se bhi pakka jaancho, taaki
+        // ON hone par permission dobara kabhi na mange.
+        try {
+            android.view.accessibility.AccessibilityManager am =
+                    (android.view.accessibility.AccessibilityManager)
+                            getSystemService(ACCESSIBILITY_SERVICE);
+            if (am != null) {
+                for (android.accessibilityservice
+                        .AccessibilityServiceInfo info :
+                        am.getEnabledAccessibilityServiceList(
+                                android.accessibilityservice
+                                        .AccessibilityServiceInfo
+                                        .FEEDBACK_ALL_MASK)) {
+                    if (info != null && info.getResolveInfo() != null
+                            && info.getResolveInfo().serviceInfo != null
+                            && getPackageName().equals(info
+                                    .getResolveInfo().serviceInfo
+                                    .packageName))
+                        return true;
+                }
+            }
+        } catch (Throwable ignored) {}
+        return false;
     }
 
     private boolean notifAccessOn() {

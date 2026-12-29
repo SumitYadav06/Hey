@@ -38,6 +38,27 @@ public final class ConversationBrain {
             "Boss, Sumit Yadav ki Instagram ID: "
             + "https://www.instagram.com/sumyadav477";
 
+    /** v7.34: jawab Accessibility permission mang raha hai kya?
+     *  ON hone par aisa jawab dikhana/bolna band (screenshot:
+     *  "बॉस, पहले एक्सेसिबिलिटी परमिशन ऑन कर दीजिए।").
+     *  "Accessibility ON hai" wala sachha jawab isme nahi aata. */
+    public static boolean isAccessibilityAsk(String text) {
+        if (text == null) return false;
+        String t = text.toLowerCase(Locale.US);
+        boolean about = t.contains("accessibility")
+                || t.contains("\u090f\u0915\u094d\u0938\u0947\u0938\u093f\u092c\u093f\u0932\u093f\u091f\u0940");
+        if (!about) return false;
+        return t.contains("on kar") || t.contains("on karein")
+                || t.contains("on kijiye") || t.contains("on karo")
+                || t.contains("\u0911\u0928 \u0915\u0930")
+                || t.contains("permission") && (t.contains("pehle")
+                        || t.contains("\u092a\u0939\u0932\u0947")
+                        || t.contains("dijiye") || t.contains("do boss"))
+                || t.contains("\u092a\u0930\u092e\u093f\u0936\u0928")
+                        && (t.contains("\u092a\u0939\u0932\u0947")
+                        || t.contains("\u0926\u0940\u091c\u093f\u090f"));
+    }
+
     private String pending = "";        // SONG/CALL/MSG_WHO/MSG_BODY/ALARM/TIMER/SEARCH/MAPS/CONFIRM
     private String pendingWho = "";
     private String pendingChannel = ""; // whatsapp / sms / youtube / chrome

@@ -3399,6 +3399,15 @@ public class ParserTest {
         checkWake("\u0939\u0947 \u0936\u094d\u0930\u093f\u092f\u093e \u092f\u0942\u091f\u094d\u092f\u0942\u092c \u0916\u094b\u0932\u094b","\u092f\u0942\u091f\u094d\u092f\u0942\u092c \u0916\u094b\u0932\u094b");
         checkWake("\u0939\u0948 \u0936\u094d\u0930\u093f\u092f\u093e \u092f\u0942\u091f\u094d\u092f\u0942\u092c \u0916\u094b\u0932\u094b","\u092f\u0942\u091f\u094d\u092f\u0942\u092c \u0916\u094b\u0932\u094b");
         checkWake("\u0939\u0948 \u0915\u094b\u0908 \u0918\u0930 \u092a\u0930 \u0939\u0948",null);
+        // v7.35: Hey ke aage koi bhi naam (do-shabd bhi), on ho
+        checkWake("hey baby doll","");
+        checkWake("hey baby doll youtube kholo","youtube kholo");
+        checkWake("hey priya sharma","");
+        checkWake("hai shriya youtube kholo","youtube kholo");
+        checkWake("hai koi ghar par hai",null);
+        checkWake("\u090f \u0936\u094d\u0930\u093f\u092f\u093e \u092f\u0942\u091f\u094d\u092f\u0942\u092c \u0916\u094b\u0932\u094b","\u092f\u0942\u091f\u094d\u092f\u0942\u092c \u0916\u094b\u0932\u094b");
+        check("hey baby doll youtube kholo","OPEN_APP","com.google.android.youtube");
+        check("hey baby doll","GREETING",null);
         check("hey shriya youtube kholo","OPEN_APP","com.google.android.youtube");
         check("hey max torch chalao","TORCH","on");
         check("hey priya sharma facebook a1mau ke reel ko like karo","SCREEN_ACTION","reel_like|facebook|a1mau");
@@ -3410,6 +3419,20 @@ public class ParserTest {
         check("hey shriya open facebook aur a1mau ke reel ko like karo","SCREEN_ACTION","reel_like|facebook|a1mau");
         check("facebook par a1mau ki reel like karo","SCREEN_ACTION","reel_like|facebook|a1mau");
         check("facebook me a1mau ke reels like kar do","SCREEN_ACTION","reel_like|facebook|a1mau");
+
+        // v7.34: Accessibility ON ho to permission mangna band
+        if (ConversationBrain.isAccessibilityAsk(
+                        "\u092c\u0949\u0938, \u092a\u0939\u0932\u0947 \u090f\u0915\u094d\u0938\u0947\u0938\u093f\u092c\u093f\u0932\u093f\u091f\u0940 \u092a\u0930\u092e\u093f\u0936\u0928 \u0911\u0928 \u0915\u0930 \u0926\u0940\u091c\u093f\u090f\u0964")
+                && ConversationBrain.isAccessibilityAsk(
+                        "Boss, pehle Accessibility permission ON kar dijiye")
+                && ConversationBrain.isAccessibilityAsk(
+                        "Boss, screen ke liye Accessibility ON karein")
+                && !ConversationBrain.isAccessibilityAsk(
+                        "Accessibility ON hai Boss")
+                && !ConversationBrain.isAccessibilityAsk(
+                        "Ho gaya Boss")) { pass++;
+            System.out.println("PASS  accessibility ask guard"); }
+        else { fail++; System.out.println("FAIL  accessibility ask guard"); }
 
         System.out.println("\nRESULT: "+pass+" passed, "+fail+" failed");
         if(fail>0) System.exit(1);
