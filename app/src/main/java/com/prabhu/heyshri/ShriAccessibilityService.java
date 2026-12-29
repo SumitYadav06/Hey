@@ -190,8 +190,11 @@ public class ShriAccessibilityService extends AccessibilityService {
     private static String label(AccessibilityNodeInfo n) {
         CharSequence d = n.getContentDescription();
         CharSequence t = n.getText();
+        CharSequence h = null;
+        try { h = n.getHintText(); } catch (Throwable ignored) {}
         return ((d == null ? "" : d.toString()) + " "
-                + (t == null ? "" : t.toString()))
+                + (t == null ? "" : t.toString()) + " "
+                + (h == null ? "" : h.toString()))
                 .trim().toLowerCase(Locale.US);
     }
 
@@ -1627,19 +1630,76 @@ public class ShriAccessibilityService extends AccessibilityService {
         return clickCommentPost();
     }
 
-    /** Reel kholo: profile par pehli grid reel/post, warna
-     *  neeche wala Reels tab. 1 = khula/khul raha hai. */
+    /** Reel player khula hai kya: daayein kinare Like/Comment/
+     *  Share ki khadi patti. Profile grid ke post-button aade
+     *  hote hain, unse alag pehchan yahi hai (v7.33). */
+    public boolean reelPlayerOpen() {
+        Bag bag = new Bag();
+        try {
+            AccessibilityNodeInfo root = bag.add(getRootInActiveWindow());
+            if (root == null) return false;
+            String pkg = pkgOf(root);
+            if (!pkg.equals("com.instagram.android")
+                    && !pkg.startsWith("com.facebook")) return false;
+            int screenH = getResources().getDisplayMetrics().heightPixels;
+            int screenW = getResources().getDisplayMetrics().widthPixels;
+            boolean like = false, comment = false, share = false;
+            Rect r = new Rect();
+            for (AccessibilityNodeInfo n : bfs(root, bag, false, false)) {
+                if (!usable(n) || n.isEditable()) continue;
+                n.getBoundsInScreen(r);
+                if (r.left < screenW * 0.68f
+                        || r.top < screenH * 0.3f
+                        || r.top > screenH * 0.95f) continue;
+                for (String part : labelParts(n)) {
+                    if (isLikeLabel(part) || isUnlikeLabel(part)) like = true;
+                    if (isCommentLabel(part)) comment = true;
+                    if (isShareLabel(part)) share = true;
+                }
+            }
+            int hits = (like ? 1 : 0) + (comment ? 1 : 0)
+                    + (share ? 1 : 0);
+            return like && hits >= 2;
+        } catch (Throwable t) { return false; }
+        finally { bag.recycleAll(); }
+    }
+
+    /** Reel kholo: profile par Reels tab (2 = tab khula, grid
+     *  load hone do), phir grid ki pehli reel (1). Neeche nav
+     *  wala Reels tab bhi. Facebook grid Instagram se badi/
+     *  chaudi hoti hai — wahi purani seema reel miss karti thi. */
     public int clickReelItem(boolean profileGrid) {
         Bag bag = new Bag();
         try {
             AccessibilityNodeInfo root = bag.add(getRootInActiveWindow());
             if (root == null) return 0;
-            if (!pkgOf(root).equals("com.instagram.android")
-                    && !pkgOf(root).startsWith("com.facebook"))
+            String pkg = pkgOf(root);
+            if (!pkg.equals("com.instagram.android")
+                    && !pkg.startsWith("com.facebook"))
                 return 0;
+            boolean fb = pkg.startsWith("com.facebook");
             int screenH = getResources().getDisplayMetrics().heightPixels;
             int screenW = getResources().getDisplayMetrics().widthPixels;
-            if (!profileGrid) {
+            // Profile par Reels tab ho to pehle wahi kholo, taaki
+            // post/photo ki jagah asal reel hi khule.
+            if (profileGrid) {
+                for (AccessibilityNodeInfo n : bfs(root, bag, false, false)) {
+                    if (!usable(n) || n.isSelected()) continue;
+                    Rect r = new Rect(); n.getBoundsInScreen(r);
+                    if (r.top < screenH * 0.12f
+                            || r.top > screenH * 0.75f) continue;
+                    for (String part : labelParts(n)) {
+                        if ((part.equals("reels") || part.equals("reel")
+                                || part.equals("रील्स")
+                                || part.equals("videos")
+                                || part.equals("वीडियो"))
+                                && r.width() < screenW * 0.6f
+                                && (clickSelfOrParent(n, bag)
+                                    || tapNode(n)))
+                            return 2;
+                    }
+                }
+            } else {
                 // Neeche nav wala Reels tab pehle.
                 for (AccessibilityNodeInfo n : bfs(root, bag, false, false)) {
                     if (!usable(n)) continue;
@@ -1653,26 +1713,36 @@ public class ShriAccessibilityService extends AccessibilityService {
                             return 1;
                 }
             }
-            // Profile grid: header ke neeche pehla bada chaukor item.
+            // Grid: reel/video label wala item sabse upar, phir
+            // bada chaukor item. Facebook par chauda item bhi.
             AccessibilityNodeInfo best = null;
-            int bestTop = Integer.MAX_VALUE, bestLeft = Integer.MAX_VALUE;
+            int bestScore = -1, bestTop = Integer.MAX_VALUE;
             Rect r = new Rect();
             for (AccessibilityNodeInfo n : bfs(root, bag, true, false)) {
                 if (!usable(n) || n.isEditable() || !n.isEnabled())
                     continue;
                 n.getBoundsInScreen(r);
-                if (r.top < screenH * 0.3f
+                float maxW = fb ? 0.98f : 0.55f;
+                float maxH = fb ? 0.7f : 0.45f;
+                if (r.top < screenH * (fb ? 0.22f : 0.3f)
                         || r.width() < screenW * 0.22f
-                        || r.width() > screenW * 0.55f
-                        || r.height() < screenH * 0.1f
-                        || r.height() > screenH * 0.45f) continue;
+                        || r.width() > screenW * maxW
+                        || r.height() < screenH * 0.08f
+                        || r.height() > screenH * maxH) continue;
                 String l = label(n);
                 if (isFollowLabel(l) || isFollowingLabel(l, r.width(), screenW)
                         || l.equals("message") || l.equals("share profile")
-                        || l.contains("edit profile")) continue;
-                if (r.top < bestTop
-                        || (r.top == bestTop && r.left < bestLeft)) {
-                    best = n; bestTop = r.top; bestLeft = r.left;
+                        || l.contains("edit profile")
+                        || l.equals("like") || l.equals("comment")
+                        || l.equals("share")) continue;
+                int score = 0;
+                if (l.contains("reel") || l.contains("रील")) score += 50;
+                if (l.contains("video") || l.contains("वीडियो")) score += 30;
+                if (l.contains("views") || l.contains("play")) score += 20;
+                if (r.height() > r.width()) score += 10;
+                if (score > bestScore
+                        || (score == bestScore && r.top < bestTop)) {
+                    best = n; bestScore = score; bestTop = r.top;
                 }
             }
             if (best != null
@@ -1682,7 +1752,6 @@ public class ShriAccessibilityService extends AccessibilityService {
         } catch (Throwable t) { return 0; }
         finally { bag.recycleAll(); }
     }
-
 
     /** Channel ke Shorts grid se pehla short kholo (v7.9):
      *  sirf YouTube me, beech wala bada thumbnail card.
@@ -1960,22 +2029,30 @@ public class ShriAccessibilityService extends AccessibilityService {
             AccessibilityNodeInfo root = bag.add(getRootInActiveWindow());
             if (root == null || !pkgStartsWith(pkgOf(root), pkgPrefixes))
                 return false;
-            // pehle se search box khula hai to wahi kaafi hai
+            // Pehle se search box khula hai to wahi kaafi hai —
+            // par sirf search wala box. Upar dikha koi bhi
+            // editable (comment/post box) search nahi hai, usme
+            // naam likh dena hi purana bug tha (v7.33).
             for (AccessibilityNodeInfo n : bfs(root, bag, false, true)) {
                 Rect r = new Rect(); n.getBoundsInScreen(r);
                 int h = getResources().getDisplayMetrics().heightPixels;
-                if (r.top < h * 0.25) return true;
+                String l = label(n);
+                if (r.top < h * 0.3 && (n.isFocused()
+                        || l.contains("search") || l.contains("खोज")
+                        || l.contains("dhundho"))) return true;
             }
             int h = getResources().getDisplayMetrics().heightPixels;
             boolean insta = pkgOf(root).equals("com.instagram.android");
             for (AccessibilityNodeInfo n : bfs(root, bag, true, false)) {
                 Rect r = new Rect(); n.getBoundsInScreen(r);
                 // Search upar hota hai; Instagram ka neeche nav me hai.
-                if (r.top > h * 0.2 && !(insta && r.top > h * 0.8)) continue;
+                if (r.top > h * 0.28 && !(insta && r.top > h * 0.8)) continue;
                 String l = label(n);
                 if (l.equals("search") || l.startsWith("search ")
+                        || l.contains("search facebook")
+                        || l.contains("search instagram")
                         || l.contains("खोज") || l.contains("dhundho")) {
-                    if (clickSelfOrParent(n, bag)) return true;
+                    if (clickSelfOrParent(n, bag) || tapNode(n)) return true;
                 }
             }
             return false;
@@ -1999,9 +2076,18 @@ public class ShriAccessibilityService extends AccessibilityService {
             for (AccessibilityNodeInfo n : bfs(root, bag, false, true)) {
                 Rect r = new Rect(); n.getBoundsInScreen(r);
                 if (r.top > h * 0.3 || n.isPassword()) continue;
-                if (n.isFocused()) { target = n; break; }
-                if (target == null) target = n;
+                String l = label(n);
+                boolean searchBox = l.contains("search")
+                        || l.contains("खोज") || l.contains("dhundho");
+                if (searchBox) { target = n; break; }
+                if (n.isFocused() && target == null) target = n;
             }
+            // Search wala box hi nahi mila to kisi aur box me
+            // naam kabhi mat likho — upar direct-search chalega.
+            if (target != null && !target.isFocused()
+                    && !label(target).contains("search")
+                    && !label(target).contains("खोज")
+                    && !label(target).contains("dhundho")) target = null;
             if (target == null) return false;
             try { target.performAction(
                     AccessibilityNodeInfo.ACTION_FOCUS); } catch (Throwable ignored) {}

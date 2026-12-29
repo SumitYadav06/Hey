@@ -626,7 +626,7 @@ public final class CommandParser {
      *  "हे सिरी ओपन यूटूब" -> "open youtube". Naam-set jaise command
      *  ("mera naam shri hai") me standalone naam nahi hatate. */
     static String stripWake(String s) {
-        String x = " " + s + " ";
+        String x = " " + stripGenericHey(s) + " ";
         for (String n : wakeNames()) {
             for (String pre : new String[]{"hey", "hello", "hi", "namaste", "are", "oye", "sun", "suno", "o"}) {
                 x = x.replace(" " + pre + " " + n + " ", " ");
@@ -636,6 +636,119 @@ public final class CommandParser {
             for (String n : wakeNames()) x = x.replace(" " + n + " ", " ");
         }
         return x.replaceAll("\\s+", " ").trim();
+    }
+
+    /** v7.33: "Hey + koi bhi naam" type/voice dono me hatao.
+     *  "hey shriya youtube kholo" -> "youtube kholo";
+     *  "hey youtube kholo" -> "youtube kholo" (YouTube naam nahi);
+     *  "hey modi ki reel like karo" -> "modi ki reel like karo". */
+    private static String stripGenericHey(String s) {
+        if (s == null || s.trim().isEmpty()) return "";
+        String[] t = s.trim().split("\\s+");
+        int at = -1;
+        for (int i = 0; i < t.length && i <= 2; i++) {
+            if (isParserHey(t[i])) { at = i; break; }
+            if (!t[i].matches("ok|okay|are|arre|boss|please|plz")) break;
+        }
+        if (at >= 0) {
+            // Jude hue: heymax / heyshriya youtube kholo
+            if (t[at].startsWith("hey") && t[at].length() > 3
+                    && !t[at].equals("heyday")) {
+                return joinTokens(t, at + 1);
+            }
+            if (at + 1 >= t.length) return joinTokens(t, 0, at);
+            int first = at + 1, skip;
+            if (isParserCommandStart(t[first])
+                    || (first + 1 < t.length
+                        && isParserPossessive(t[first + 1]))) {
+                skip = first;
+            } else if (first + 2 < t.length
+                    && isParserSurname(t[first + 1])
+                    && !isParserCommandStart(t[first + 1])
+                    && !isParserPossessive(t[first + 2])
+                    && isParserCommandStart(t[first + 2])) {
+                skip = first + 2;
+            } else {
+                skip = first + 1;
+            }
+            // "hai" aam shabd bhi hai: naam ke baad command ho
+            // tabhi wake samjho, warna jumla jaisa hai waisa.
+            if (t[at].equals("hai")) {
+                if (t[first].matches("koi|kuch|ye|wo|ghar|kaam|baat|samay"))
+                    return s.trim();
+                if (skip < t.length && !isParserCommandStart(t[skip])
+                        && !(skip + 1 < t.length
+                            && isParserPossessive(t[skip + 1])))
+                    return s.trim();
+            }
+            String before = joinTokens(t, 0, at);
+            String after = skip >= t.length ? "" : joinTokens(t, skip);
+            return (before + " " + after).trim();
+        }
+        // Aakhir me: "youtube kholo hey shriya" — sirf hey/हे,
+        // "hai" nahi ("kisne banaya hai tumhe" vaakya hai).
+        if (t.length >= 3
+                && (t[t.length - 2].equals("hey")
+                    || t[t.length - 2].equals("हे"))
+                && isParserHey(t[t.length - 2])
+                && !isParserCommandStart(t[t.length - 1])) {
+            return joinTokens(t, 0, t.length - 2);
+        }
+        return s.trim();
+    }
+
+    private static String joinTokens(String[] t, int from) {
+        return joinTokens(t, from, t.length);
+    }
+    private static String joinTokens(String[] t, int from, int to) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = Math.max(0, from); i < Math.min(to, t.length); i++) {
+            if (sb.length() > 0) sb.append(' ');
+            sb.append(t[i]);
+        }
+        return sb.toString();
+    }
+    private static boolean isParserHey(String t) {
+        // hello/hi yahan nahi: woh message ka text bhi hota hai
+        // ("hi message karo" me hi bhejna hai). Known naam ke
+        // saath hello/hi upar wale niyam se hat jata hai.
+        return t.equals("hey") || t.equals("heyy") || t.equals("hay")
+                || t.equals("hai")
+                || t.equals("हे") || t.equals("हाय")
+                || (t.startsWith("hey") && t.length() > 4
+                    && !t.equals("heyday"));
+    }
+    private static boolean isParserSurname(String t) {
+        return t.matches("sharma|yadav|kumar|singh|devi|verma|gupta|"
+                + "patel|khan|ali|rani|lal|prasad|chandra|mishra|"
+                + "tiwari|pandey|dubey|shukla|chaudhary|choudhary|"
+                + "rajput|thakur|das|roy|sen|pal|maurya|soni|"
+                + "शर्मा|यादव|कुमार|सिंह|देवी|वर्मा|गुप्ता|पटेल|खान|"
+                + "अली|रानी|लाल|प्रसाद|चंद्र|मिश्रा|तिवारी|पांडे|"
+                + "दुबे|शुक्ला|चौधरी|राजपूत|ठाकुर|दास|राय|पाल|मौर्य|"
+                + "सोनि|सोनी");
+    }
+
+    private static boolean isParserPossessive(String t) {
+        return t.matches("ki|ka|ke|ko|par|pe|mein|me|कि|का|के|को|पर|में");
+    }
+    private static boolean isParserCommandStart(String t) {
+        return t.matches("youtube|facebook|instagram|whatsapp|telegram|"
+                + "chrome|camera|gallery|settings|phone|maps|gmail|play|"
+                + "spotify|torch|alarm|timer|volume|brightness|wifi|"
+                + "bluetooth|gana|song|music|video|reel|reels|post|story|"
+                + "shorts|profile|call|message|sms|search|google|mausam|"
+                + "weather|time|samay|battery|joke|shayari|screenshot|"
+                + "notification|screen|home|back|scroll|lock|photo|mera|"
+                + "meri|kya|kaun|kab|kahan|kaise|kyun|kitna|kitni|kitne|"
+                + "open|kholo|khol|chalao|band|follow|unfollow|like|"
+                + "comment|share|save|subscribe|unsubscribe|batao|dikhao|"
+                + "sunao|lagao|bhejo|padho|likho|tap|click|dabao|aaj|kal|"
+                + "subah|shaam|namaste|"
+                + "यूट्यूब|फेसबुक|इंस्टाग्राम|व्हाट्सएप|टेलीग्राम|टॉर्च|"
+                + "गाना|वीडियो|रील|रील्स|प्रोफाइल|कॉल|मैसेज|सर्च|मौसम|"
+                + "समय|बैटरी|खोलो|चलाओ|बंद|फॉलो|लाइक|क्या|कौन|कब|"
+                + "कहाँ|कैसे|क्यों|मेरा|मेरी|आज|कल");
     }
 
     private static int editDistance(String a, String b) {

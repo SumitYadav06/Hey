@@ -3387,6 +3387,30 @@ public class ParserTest {
         check("instagram me modi ji search karo","INSTAGRAM_PROFILE","modi");
         check("reel scroll karte raho","LONG_SCROLL",null);
 
+        // v7.33: Hey + koi bhi naam, voice/type dono
+        checkWake("hey shriya","");
+        checkWake("hey shriya youtube kholo","youtube kholo");
+        checkWake("hey max facebook a1mau ke reel ko like karo","facebook a1mau ke reel ko like karo");
+        checkWake("hey priya sharma torch chalao","torch chalao");
+        checkWake("hey youtube kholo","youtube kholo");
+        checkWake("hey modi ki reel like karo","modi ki reel like karo");
+        checkWake("heymax","");
+        checkWake("heyshriya youtube kholo","youtube kholo");
+        checkWake("\u0939\u0947 \u0936\u094d\u0930\u093f\u092f\u093e \u092f\u0942\u091f\u094d\u092f\u0942\u092c \u0916\u094b\u0932\u094b","\u092f\u0942\u091f\u094d\u092f\u0942\u092c \u0916\u094b\u0932\u094b");
+        checkWake("\u0939\u0948 \u0936\u094d\u0930\u093f\u092f\u093e \u092f\u0942\u091f\u094d\u092f\u0942\u092c \u0916\u094b\u0932\u094b","\u092f\u0942\u091f\u094d\u092f\u0942\u092c \u0916\u094b\u0932\u094b");
+        checkWake("\u0939\u0948 \u0915\u094b\u0908 \u0918\u0930 \u092a\u0930 \u0939\u0948",null);
+        check("hey shriya youtube kholo","OPEN_APP","com.google.android.youtube");
+        check("hey max torch chalao","TORCH","on");
+        check("hey priya sharma facebook a1mau ke reel ko like karo","SCREEN_ACTION","reel_like|facebook|a1mau");
+        check("hey youtube kholo","OPEN_APP","com.google.android.youtube");
+        check("youtube kholo hey shriya","OPEN_APP","com.google.android.youtube");
+        check("\u0939\u0947 \u0936\u094d\u0930\u093f\u092f\u093e \u092f\u0942\u091f\u094d\u092f\u0942\u092c \u0916\u094b\u0932\u094b","OPEN_APP","com.google.android.youtube");
+        // Screenshot exact: type aur voice ek hi matlab
+        checkExact("open. Facebook aur a1mau ke reel ko like karo","SCREEN_ACTION","reel_like","facebook");
+        check("hey shriya open facebook aur a1mau ke reel ko like karo","SCREEN_ACTION","reel_like|facebook|a1mau");
+        check("facebook par a1mau ki reel like karo","SCREEN_ACTION","reel_like|facebook|a1mau");
+        check("facebook me a1mau ke reels like kar do","SCREEN_ACTION","reel_like|facebook|a1mau");
+
         System.out.println("\nRESULT: "+pass+" passed, "+fail+" failed");
         if(fail>0) System.exit(1);
     }

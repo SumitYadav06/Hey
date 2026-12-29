@@ -339,7 +339,7 @@ public class WakeListenerService extends Service {
                 .getString("assistant_name", "Siri");
         String name = (anm == null || anm.trim().isEmpty()) ? "Siri" : anm.trim();
         return b.setContentTitle("Hey " + name + " sun rahi hai")
-                .setContentText("\"Hey " + name + "\" bolo, turant sunegi.")
+                .setContentText("Hey + koi bhi naam bolo, turant sunegi.")
                 .setSmallIcon(R.drawable.ic_launcher)
                 .setContentIntent(openPi)
                 .addAction(new Notification.Action.Builder(
@@ -824,7 +824,136 @@ public class WakeListenerService extends Service {
             cmd = stripFillers(cmd);
             return cmd;
         }
-        return null;
+        return genericHeyCommand(s, x);
+    }
+
+    /** v7.33: sirf "Hey" sunte hi on — naam koi bhi ho.
+     *  "Hey Shriya YouTube kholo" -> "YouTube kholo",
+     *  "Hey Max" / "हे श्रिया" -> "" (sirf wake, phir sunegi),
+     *  "Hey YouTube kholo" me YouTube naam nahi, command hai. */
+    private static String genericHeyCommand(String orig, String x) {
+        String[] t = x.split("\\s+");
+        int at = -1;
+        for (int i = 0; i < t.length && i <= 2; i++) {
+            if (isHeyTrigger(t[i])) { at = i; break; }
+            if (!t[i].matches("ok|okay|are|arre|अरे|boss|बॉस|please|plz"))
+                break;
+        }
+        if (at < 0) return null;
+        // Jude hue roop: "heymax", "heyshriya" (heyday jaisa aam
+        // shabd nahi — peeche command ho tabhi).
+        if (t[at].startsWith("hey") && t[at].length() > 3
+                && !isHeyTrigger(t[at])) {
+            if (at + 1 >= t.length) return "";
+            return stripFillers(afterWords(orig.trim(), at + 1)
+                    .replaceAll("^[.,!?।\\-]+\\s*", "").trim());
+        }
+        if (at + 1 >= t.length) return "";
+        int first = at + 1;
+        int skip;
+        if (isWakeCommandStart(t[first])) {
+            skip = first; // Hey + seedha command
+        } else if (first + 1 < t.length
+                && isWakePossessive(t[first + 1])) {
+            // "Hey Modi ki reel like karo": Modi kaam ka naam hai,
+            // assistant ka naam nahi — command yahin se hai.
+            skip = first;
+        } else if (first + 2 < t.length
+                && isWakeSurname(t[first + 1])
+                && !isWakeCommandStart(t[first + 1])
+                && !isWakePossessive(t[first + 2])
+                && isWakeCommandStart(t[first + 2])) {
+            skip = first + 2; // do-shabd naam: Hey Priya Sharma ...
+        } else {
+            skip = first + 1; // ek-shabd naam, koi bhi
+        }
+        // Hindi model "हे" ko aksar "है" likhta hai, par "है" aam
+        // shabd bhi hai: "है कोई घर पर" par wake nahi. Naam ke
+        // baad asal command ho, ya sirf naam ho, tabhi jago.
+        String origTrigger = wordAt(orig.trim(), at);
+        if ("है".equals(origTrigger)) {
+            String nm = t[first];
+            if (nm.matches("कोइ|कोई|कुछ|ये|वो|वह|यह|घर|काम|बात|समय|"
+                    + "koi|kuch|ye|wo|ghar|kaam|baat|samay")) return null;
+            if (skip < t.length && !isWakeCommandStart(t[skip])
+                    && !(skip + 1 < t.length
+                        && isWakePossessive(t[skip + 1])))
+                return null;
+        }
+        if (skip >= t.length) return "";
+        String cmd = afterWords(orig.trim(), skip)
+                .replaceAll("^[.,!?।\\-]+\\s*", "").trim();
+        return stripFillers(cmd);
+    }
+
+    private static String wordAt(String orig, int index) {
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("[\\p{L}\\p{M}\\p{N}]+").matcher(orig);
+        int i = 0;
+        while (m.find()) {
+            if (i++ == index) return m.group();
+        }
+        return "";
+    }
+
+    private static boolean isHeyTrigger(String t) {
+        return t.equals("hey") || t.equals("heyy") || t.equals("hay")
+                || t.equals("hello") || t.equals("hi")
+                || t.equals("हे") || t.equals("हाय")
+                || t.equals("हेलो") || t.equals("हैलो")
+                || (t.startsWith("hey") && t.length() > 4);
+    }
+
+    private static boolean isWakeSurname(String t) {
+        return t.matches("sharma|yadav|kumar|singh|devi|verma|gupta|"
+                + "patel|khan|ali|rani|lal|prasad|chandra|mishra|"
+                + "tiwari|pandey|dubey|shukla|chaudhary|choudhary|"
+                + "rajput|thakur|das|roy|sen|pal|maurya|soni|"
+                + "शर्मा|यादव|कुमार|सिंह|देवी|वर्मा|गुप्ता|पटेल|खान|"
+                + "अली|रानी|लाल|प्रसाद|चंद्र|मिश्रा|तिवारी|पांडे|"
+                + "दुबे|शुक्ला|चौधरी|राजपूत|ठाकुर|दास|राय|पाल|मौर्य|"
+                + "सोनि|सोनी");
+    }
+
+    private static boolean isWakePossessive(String t) {
+        return t.equals("ki") || t.equals("ka") || t.equals("ke")
+                || t.equals("ko") || t.equals("par") || t.equals("pe")
+                || t.equals("mein") || t.equals("me")
+                || t.equals("कि") || t.equals("का") || t.equals("के")
+                || t.equals("को") || t.equals("पर") || t.equals("में");
+    }
+
+    /** Hey ke baad ye shabd aaye to ye command ki shuruaat hai,
+     *  assistant ka naam nahi. */
+    private static boolean isWakeCommandStart(String t) {
+        return t.matches("youtube|facebook|instagram|whatsapp|telegram|"
+                + "chrome|camera|gallery|settings|phone|maps|gmail|play|"
+                + "spotify|torch|alarm|timer|volume|brightness|wifi|"
+                + "bluetooth|gana|song|music|video|reel|reels|post|story|"
+                + "shorts|profile|call|message|sms|search|google|mausam|"
+                + "weather|time|samay|battery|joke|shayari|screenshot|"
+                + "notification|screen|home|back|scroll|lock|photo|mera|"
+                + "meri|kya|kaun|kab|kahan|kaise|kyun|kitna|kitni|kitne|"
+                + "open|kholo|khol|chalao|band|follow|unfollow|like|"
+                + "comment|share|save|subscribe|unsubscribe|batao|dikhao|"
+                + "sunao|lagao|bhejo|padho|likho|tap|click|dabao|aaj|kal|"
+                + "subah|shaam|namaste|hello|hi|"
+                + "यूट्यूब|फेसबुक|इंस्टाग्राम|व्हाट्सएप|टेलीग्राम|क्रोम|"
+                + "कैमरा|गैलरी|सेटिंग|फोन|टॉर्च|अलार्म|टाइमर|गाना|"
+                + "वीडियो|रील|रील्स|पोस्ट|स्टोरी|प्रोफाइल|कॉल|मैसेज|"
+                + "सर्च|मौसम|समय|बैटरी|जोक|शायरी|स्क्रीनशॉट|"
+                + "नोटिफिकेशन|स्क्रीन|खोलो|खोल|चलाओ|बंद|फॉलो|"
+                + "अनफॉलो|लाइक|कमेंट|शेयर|सेव|सब्सक्राइब|बताओ|"
+                + "दिखाओ|सुनाओ|लगाओ|भेजो|पढ़ो|लिखो|क्या|कौन|कब|"
+                + "कहाँ|कैसे|क्यों|कितना|कितनी|कितने|मेरा|मेरी|आज|कल|"
+                + "युट्युब|फेसबुक|इंस्टाग्राम|व्हाट्सएप|टेलिग्राम|क्रोम|"
+                + "कैमरा|गैलरी|सेटिंग|फोन|टॉर्च|अलार्म|टाइमर|गाना|"
+                + "विडियो|रिल|रिल्स|पोस्ट|स्टोरी|प्रोफाइल|कॉल|मैसेज|"
+                + "सर्च|मोसम|समय|बैटरी|जोक|शायरी|स्क्रिनशॉट|"
+                + "नोटिफिकेशन|स्क्रिन|खोलो|खोल|चलाओ|बंद|फॉलो|"
+                + "अनफॉलो|लाइक|कमेंट|शेयर|सेव|सब्सक्राइब|बताओ|"
+                + "दिखाओ|सुनाओ|लगाओ|भेजो|पढ़ो|लिखो|क्या|कोन|कब|"
+                + "कहाँ|केसे|क्यों|कितना|कितनि|कितने|मेरा|मेरि|आज|कल");
     }
 
     /** Asal text me pehle `words` shabd (hyphen/viram se toote hue

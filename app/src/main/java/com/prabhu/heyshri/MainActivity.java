@@ -298,6 +298,10 @@ public class MainActivity extends Activity {
         // v7.26: bina bade model ke sahi sunna — net ho to
         // Gemini/Google, net na ho to Vosk offline khud.
         prefs.edit().putString("voice_method", "gemini").apply();
+        // v7.33: Hey + koi bhi naam — wake ek baar phir auto-ON.
+        if (!prefs.getBoolean("wake_any_name_v733", false))
+            prefs.edit().putBoolean("wake_listener", true)
+                    .putBoolean("wake_any_name_v733", true).apply();
         // v7.28: call par robot khud ON band.
         if (!prefs.getBoolean("call_robot_off_v728", false))
             prefs.edit().putBoolean("call_robot", false)
@@ -4464,7 +4468,7 @@ public class MainActivity extends Activity {
                 toast("Lock screen par khulna ON karo Boss");
                 openFullScreenIntentSettings();
             } else {
-                toast("Wake ON 👂 \"Hey " + assistantName() + "\" bolo");
+                toast("Wake ON 👂 Hey + koi bhi naam bolo");
             }
             if (resumed) ui.postDelayed(() -> { if (resumed) pauseWakeListener(); }, 900);
             return true;
@@ -4988,7 +4992,7 @@ public class MainActivity extends Activity {
             TextView wst = tv(!wakeEnabled()
                     ? "👂 Wake band hai — Aur settings se ON karo."
                     : miss.isEmpty()
-                        ? "👂 'Hey " + assistantName() + "' hamesha ON — bas bolo, sunegi."
+                        ? "👂 Hey + koi bhi naam hamesha ON — bas bolo, sunegi."
                         : "👂 Wake ON hai, baki: " + miss,
                     13, Color.rgb(190, 225, 255), false);
             wst.setPadding(dp(4), dp(8), dp(4), dp(8));
@@ -10076,16 +10080,27 @@ public class MainActivity extends Activity {
                     // Reel/post pehle se khuli hai (like/save
                     // button dikh raha hai): dobara kholne ki
                     // koshish hi ulta message laati thi (v7.21).
-                    if (!profileGrid
-                            && (verb.equals("like")
+                    // Profile se aaye hon tab bhi: search result
+                    // khud reel ho sakta hai — player dikhe to
+                    // seedha Like, grid me dusri reel nahi (v7.33).
+                    if ((verb.equals("like")
                                 || verb.equals("dislike")
                                 || verb.equals("save"))
-                            && svc.screenButtonState(verb) != 0) {
+                            && svc.screenButtonState(verb) != 0
+                            && (!profileGrid || svc.reelPlayerOpen())) {
                         phase[0] = 1;
                         ui.postDelayed(step[0], 150);
                         return;
                     }
-                    if (svc.clickReelItem(profileGrid) == 1) {
+                    int reelClick = svc.clickReelItem(profileGrid);
+                    if (reelClick == 2) {
+                        // Profile par Reels tab khula hai, grid
+                        // load hone do — phir wahi phase reel
+                        // item dabayega.
+                        ui.postDelayed(step[0], 700);
+                        return;
+                    }
+                    if (reelClick == 1) {
                         if (verb.equals("open")) {
                             addMsg(false, "Reel khol di Boss ✅", true);
                             finish.run();
@@ -10403,7 +10418,11 @@ public class MainActivity extends Activity {
         if (n.isEmpty()) return "Boss, kiski profile kholun? Naam boliye.";
         if (!launchPackage("com.facebook.katana,com.facebook.lite"))
             return "Boss, Facebook app phone mein nahi mili.";
-        if (ShriAccessibilityService.instance == null)
+        // Accessibility ON hai par service abhi judi nahi: kaam
+        // yahin mat chhodo — inAppSearch judte hi aage badhega,
+        // reel-like wala afterProfile bhi chalega (v7.33).
+        if (ShriAccessibilityService.instance == null
+                && !accessibilityOn())
             return "Boss, Facebook khol diya. " + needAccess();
         inAppSearch(FACEBOOK_PKGS, n,
                 "Ho gaya Boss ✅ Facebook par '" + n + "' ki profile khol di.",
@@ -10610,24 +10629,38 @@ public class MainActivity extends Activity {
         };
     }
 
-    /** Search button na mile to seedha search link usi app me. */
+    /** Search button na mile to seedha search link usi app me.
+     *  Facebook main + Lite dono try — sirf katana par atka
+     *  rehne se Lite wale phone par search khulta hi nahi tha. */
     private boolean openDirectSearch(String appLabel, String name) {
-        try {
-            String q = android.net.Uri.encode(name.trim());
-            String url = null; String pkg = null;
-            if ("Facebook".equals(appLabel)) {
-                url = "https://www.facebook.com/search/top/?q=" + q;
-                pkg = "com.facebook.katana";
-            } else if ("Instagram".equals(appLabel)) {
-                url = "https://www.instagram.com/explore/search/keyword/?q=" + q;
-                pkg = "com.instagram.android";
-            } else return false;
-            Intent i = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url));
-            i.setPackage(pkg);
-            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            startActivity(i);
-            return true;
-        } catch (Throwable t) { return false; }
+        String q = android.net.Uri.encode(name.trim());
+        String[][] tries;
+        if ("Facebook".equals(appLabel)) {
+            tries = new String[][]{
+                {"https://www.facebook.com/search/top/?q=" + q,
+                        "com.facebook.katana"},
+                {"fb://search/?q=" + q, "com.facebook.katana"},
+                {"https://www.facebook.com/search/top/?q=" + q,
+                        "com.facebook.lite"},
+                {"fb://search/?q=" + q, "com.facebook.lite"},
+            };
+        } else if ("Instagram".equals(appLabel)) {
+            tries = new String[][]{
+                {"https://www.instagram.com/explore/search/keyword/?q=" + q,
+                        "com.instagram.android"},
+            };
+        } else return false;
+        for (String[] tr : tries) {
+            try {
+                Intent i = new Intent(Intent.ACTION_VIEW,
+                        android.net.Uri.parse(tr[0]));
+                i.setPackage(tr[1]);
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(i);
+                return true;
+            } catch (Throwable ignored) {}
+        }
+        return false;
     }
 
     private void inAppSearch(String[] pkgs, String name,
@@ -10647,11 +10680,25 @@ public class MainActivity extends Activity {
         final boolean[] directTried = {false};
         final int[] resultScrolls = {0};
         final long[] lastScrollAt = {0};
+        final long[] bindWaitStart = {0};
         final Runnable[] step = new Runnable[1];
         step[0] = () -> {
             if (gen != turnGen) return;
             long el = System.currentTimeMillis() - t0[0];
             ShriAccessibilityService a = ShriAccessibilityService.instance;
+            // Accessibility ON hai, service jud rahi hai: ghadi
+            // yahin roko, judte hi wahi kaam aage badhega. Pehle
+            // 5 second me "search nahi khula" bolkar reel-like
+            // wala poora kaam ruk jata tha (v7.33 screenshot).
+            if (a == null && accessibilityOn()
+                    && System.currentTimeMillis()
+                        - (bindWaitStart[0] == 0
+                            ? (bindWaitStart[0] = System.currentTimeMillis())
+                            : bindWaitStart[0]) < 20000) {
+                t0[0] = System.currentTimeMillis();
+                ui.postDelayed(step[0], 250);
+                return;
+            }
             boolean ok = false;
             try {
                 if (a != null) {
