@@ -62,8 +62,7 @@ public class MainActivity extends Activity {
     private int earlyOpenedSession = -1;
     private volatile java.util.List<ResolveInfo> appCache = null;
     private TextureView videoBg;
-    private CirclePatternView pattern;
-    private TextView callBtn; // v7.34 neeche beech bada gol call button
+    private CallButtonView callBtn; // v7.36 ek hi premium call mic
     private android.view.Surface bgSurface;
     private ImageView posterBg;
     private View glowOverlay;
@@ -476,6 +475,7 @@ public class MainActivity extends Activity {
             }
         }
         foreground = true;
+        OverlayService.refreshHomeVisibility();
         if (pendingAccessRetry != null
                 && ShriAccessibilityService.instance != null
                 && pendingAccessGen == turnGen) {
@@ -521,6 +521,7 @@ public class MainActivity extends Activity {
     private void onPauseInner() {
         resumed = false;
         foreground = false;
+        OverlayService.refreshHomeVisibility();
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         listenAfterSpeak = false; // dusri app khuli to mic khud nahi chalega
         pauseBgVideo();
@@ -615,7 +616,7 @@ public class MainActivity extends Activity {
         FrameLayout root = new FrameLayout(this);
         rootView = root;
         animBg = new AnimatedBackgroundView(this);
-        animBg.setVisibility(View.GONE); // v7.23 fast: video hi bg hai
+        animBg.setVisibility(View.VISIBLE); // v7.36 background me video nahi, naram rang
         root.addView(animBg, new FrameLayout.LayoutParams(-1, -1));
         // Live video background (anime girl loop). VideoView sabse reliable hai —
         // TextureView race par kuch phones par sirf poster dikhta tha.
@@ -623,7 +624,7 @@ public class MainActivity extends Activity {
         // kuch phones par poster/shade ke peeche chhup jata tha —
         // video chalta tha, dikhta nahi tha. TextureView aam view
         // ki tarah upar rehta hai, pakka dikhega.
-        videoBg = new TextureView(this);
+        videoBg = new TextureView(this); videoBg.setVisibility(View.GONE);
         videoBg.setOpaque(true);
         root.addView(videoBg, new FrameLayout.LayoutParams(-1, -1));
         videoBg.setSurfaceTextureListener(new TextureView.SurfaceTextureListener() {
@@ -646,6 +647,7 @@ public class MainActivity extends Activity {
         posterBg = new ImageView(this);
         posterBg.setImageResource(R.drawable.heyshri_poster);
         posterBg.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        posterBg.setVisibility(View.GONE);
         root.addView(posterBg, new FrameLayout.LayoutParams(-1, -1));
         // Dark gradient taaki greeting/cards/input saaf padhein
         View shade = new View(this);
@@ -724,7 +726,7 @@ public class MainActivity extends Activity {
         status.setSingleLine(true);
         status.setEllipsize(android.text.TextUtils.TruncateAt.END);
         status.setPadding(0, dp(5), dp(8), 0);
-        status.setOnClickListener(v -> startListening());
+        // v7.37 status sirf likha hai, mic sirf call button hai.
         greetCol.addView(status);
         greetRow.addView(greetCol, new LinearLayout.LayoutParams(0, -2, 1f));
         LinearLayout energyCard = glassCard();
@@ -746,20 +748,11 @@ public class MainActivity extends Activity {
                 new LinearLayout.LayoutParams(dp(112), dp(82)));
         col.addView(greetRow);
 
-        // v7.35: mic pattern face par nahi — chhota karke neeche
-        // baayein kone me, face poora saaf dikhe. Tap = overlay
-        // robot ON, wahi "Boliye Boss" popup + kinare glow.
-        FrameLayout liveSpace = new FrameLayout(this);
-        pattern = new CirclePatternView(this);
-        int psz = dp(104);
-        FrameLayout.LayoutParams plp = new FrameLayout.LayoutParams(psz, psz);
-        plp.gravity = Gravity.BOTTOM | Gravity.START;
-        plp.leftMargin = dp(2);
-        plp.bottomMargin = dp(2);
-        liveSpace.addView(pattern, plp);
-        liveSpace.setOnClickListener(v -> onPatternTap());
-        pattern.setOnClickListener(v -> onPatternTap());
-        col.addView(liveSpace, new LinearLayout.LayoutParams(-1, 0, 1.05f));
+        // v7.37 face ke side wala mic hata diya — ghar par ek hi
+        // mic hai, neeche wala call button. Saathi sirf dusri
+        // app ke upar overlay me dikhega, double nahi.
+        View liveSpace = new View(this);
+        col.addView(liveSpace, new LinearLayout.LayoutParams(-1, 0, 0.35f));
 
         // 3 glass cards: Mausam | Aaj | Mood — title, badi line,
         // chhoti line. Screenshot jaisa, faltu text nahi.
@@ -946,23 +939,17 @@ public class MainActivity extends Activity {
         row.addView(send, sp);
         col.addView(row);
 
-        // v7.34: neeche beech me bada gol call wala button
-        // (screenshot jaisa gulabi-neela gola, safed phone).
-        // Tap = wahi se sunna shuru, type karne ki zaroorat nahi.
+        // v7.36 ek hi mic: premium colorful call button
         FrameLayout callBar = new FrameLayout(this);
-        callBtn = tv("☎", 32, Color.WHITE, true);
-        callBtn.setGravity(Gravity.CENTER);
-        callBtn.setContentDescription("Call button — bolne ke liye dabaiye");
-        callBtn.setBackground(callBtnBg(0));
+        callBtn = new CallButtonView(this);
         callBtn.setElevation(dp(10));
         callBtn.setOnClickListener(v -> onCallButtonTap());
         FrameLayout.LayoutParams cbp =
-                new FrameLayout.LayoutParams(dp(72), dp(72));
+                new FrameLayout.LayoutParams(dp(84), dp(84));
         cbp.gravity = Gravity.CENTER;
         callBar.addView(callBtn, cbp);
         LinearLayout.LayoutParams callBarLp =
-                new LinearLayout.LayoutParams(-1, dp(84));
-        callBarLp.topMargin = dp(2);
+                new LinearLayout.LayoutParams(-1, dp(92));
         col.addView(callBar, callBarLp);
 
         homeEdgeGlow = new EdgeGlowView(this);
@@ -1682,10 +1669,7 @@ public class MainActivity extends Activity {
         card.addView(t);
 
         Object[][] items = {
-            {"🔮  Floating orb se bolo", (Runnable) () -> orbListen()},
             {"🧠  Kya yaad hai", (Runnable) () -> handle("kya yaad hai")},
-            {"🔔  Notification padho", (Runnable) () -> handle("notification padho")},
-            {"🌦  Mausam batao", (Runnable) () -> handle("mausam kaisa hai")},
             {"💬  Chat saaf karo", (Runnable) () ->
                 showPremiumDialog("💬", "Chat saaf karun?",
                     "Chat ke saath pichli baatcheet ki yaad bhi saaf ho jayegi Boss.",
@@ -1745,7 +1729,7 @@ public class MainActivity extends Activity {
      *  bhool jao — Boss ko wahi video chahiye, canvas wali
      *  outline ladki nahi. Nayi key, default ON. */
     private boolean liveVideoOn() {
-        return prefs.getBoolean("live_video_bg_v722", true);
+        return false; // v7.36 background video band — saathi hi chalega
     }
 
     private void applyLiveBg() {
@@ -1756,9 +1740,9 @@ public class MainActivity extends Activity {
         try { if (videoBg != null) videoBg.setVisibility(View.GONE); } catch (Throwable ignored) {}
         // Video fail ho to approved poster hi dikhega,
         // canvas outline ladki kabhi nahi (v7.21).
-        try { if (posterBg != null) { posterBg.setAlpha(1f); posterBg.setVisibility(View.VISIBLE); } } catch (Throwable ignored) {}
+        try { if (posterBg != null) posterBg.setVisibility(View.GONE); } catch (Throwable ignored) {}
         try { if (orb != null) orb.setVisibility(View.GONE); } catch (Throwable ignored) {}
-        try { if (animBg != null) animBg.setVisibility(View.GONE); } catch (Throwable ignored) {}
+        try { if (animBg != null) animBg.setVisibility(View.VISIBLE); } catch (Throwable ignored) {}
     }
     private void applyLiveBgInner() {
         if (videoBg == null || posterBg == null || orb == null) return;
@@ -1766,10 +1750,9 @@ public class MainActivity extends Activity {
         if (!liveVideoOn()) {           // OFF = approved poster
             releaseBgPlayer();
             videoBg.setVisibility(View.GONE);
-            posterBg.setAlpha(1f);
-            posterBg.setVisibility(View.VISIBLE);
+            posterBg.setVisibility(View.GONE);
             orb.setVisibility(View.GONE);
-            if (animBg != null) animBg.setVisibility(View.GONE);
+            if (animBg != null) animBg.setVisibility(View.VISIBLE);
             return;
         }
         // Video chal raha hai to peeche wala animated bg band — battery/perf.
@@ -1859,7 +1842,7 @@ public class MainActivity extends Activity {
     private void onCallButtonTap() {
         try {
             if (callBtn != null) {
-                callBtn.animate().scaleX(0.9f).scaleY(0.9f)
+                callBtn.animate().scaleX(0.92f).scaleY(0.92f)
                         .setDuration(110)
                         .withEndAction(() -> callBtn.animate()
                                 .scaleX(1f).scaleY(1f)
@@ -1869,25 +1852,6 @@ public class MainActivity extends Activity {
             stopSpeaking();
             setOrbState(1, "Sun rahi hoon…");
             startListening();
-        } catch (Throwable t) {
-            startListening();
-        }
-    }
-
-    /** Beech wale pattern par tap (v7.23): overlay robot ON
-     *  karke wahi sunegi. Permission na ho to seedha wahi
-     *  setting khulegi, wapas aate hi robot khud chalu. */
-    private void onPatternTap() {
-        try {
-            if (pattern != null) pattern.tapPulse();
-            if (!Settings.canDrawOverlays(this)) {
-                toast("Boss, robot ke liye yahan Allow karo, phir wapas aao");
-                toggleOverlay();
-                return;
-            }
-            setOrbState(1, "Sun rahi hoon…");
-            startForegroundService(new Intent(this, OverlayService.class)
-                    .setAction(OverlayService.ACTION_ORB_LISTEN));
         } catch (Throwable t) {
             startListening();
         }
@@ -2003,8 +1967,7 @@ public class MainActivity extends Activity {
     }
     private void setOrbStateInner(int state, String text) {
         if (orb != null) orb.setState(state);
-        if (pattern != null) pattern.setState(state);
-        if (callBtn != null) callBtn.setBackground(callBtnBg(state));
+        if (callBtn != null) callBtn.setState(state);
         if (glowOverlay != null) {
             int c = state == 1 ? Color.argb(42, 0, 210, 255)
                     : state == 2 ? Color.argb(42, 255, 90, 220)
@@ -3694,8 +3657,9 @@ public class MainActivity extends Activity {
         GeminiAudioMic.start(this, "main", geminiKey(), hint,
                 new GeminiAudioMic.Listener() {
             public void onLevel(float level) {
-                if (session == micSession && orb != null)
+                if (session == micSession && orb != null) {
                     orb.setLevel(level);
+                }
             }
             public void onStatus(String st) {
                 if (session == micSession && status != null)
@@ -5177,8 +5141,7 @@ public class MainActivity extends Activity {
             TextView atv = tv(ast, 13, Color.rgb(190, 225, 255), false);
             atv.setPadding(dp(4), dp(6), dp(4), dp(6));
             adv.addView(atv);
-            adv.addView(greenBtn("♿ Accessibility settings kholo",
-                    v -> confirmAccessibility()));
+            // Accessibility button sirf neeche System Permissions me hai.
         }
 
         // 3) Awaaz — ek hi ON
@@ -5497,7 +5460,7 @@ public class MainActivity extends Activity {
             toast("Boliye Boss 🎤 jaise: YouTube kholo");
             ui.postDelayed(() -> { if (resumed && !listening) startListening(); }, 400);
         }));
-        toggleRow(adv, "🎬 Live video background", null, liveVideoOn(),
+        toggleRow(adv, "🎬 Live video background (band hai)", null, liveVideoOn(),
                 on -> {
                     prefs.edit().putBoolean("live_video_bg_v722", on).apply();
                     bgRetryCount = 0;
@@ -5526,13 +5489,7 @@ public class MainActivity extends Activity {
             showVoicePanel();
         }));
         adv.addView(vRow);
-        adv.addView(greenBtn((Settings.System.canWrite(this) ? "✅ " : "")
-                + "Brightness Permission", v -> {
-            try {
-                startActivity(new Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS,
-                        Uri.parse("package:" + getPackageName())));
-            } catch (Exception e) { toast("Settings se Hey Shri ko allow karein"); }
-        }));
+        // Brightness button sirf System Permissions me hai, double nahi.
         Button close = greenBtn("बंद करो ✕", v -> {
             settingsPanel.setVisibility(View.GONE); applyLiveBg();
         });
@@ -6734,7 +6691,7 @@ public class MainActivity extends Activity {
                 // provider ke liye seedha chhota system do
                 brainSystemCapture = "Tum " + assistantName()
                     + " ho, Boss ki Hindi voice assistant. Boss ko "
-                    + "'Boss' bolo. Jawab Hindi me, 1-4 chhoti line, "
+                    + "'Boss' bolo. Jawab Hindi me, 1-2 chhoti line, kam se kam shabd, "
                     + "har baar alag shabdon me. Phone ka kaam ho to "
                     + "pehli line me sirf COMMAND: <asal command> "
                     + "likho, dusri line me chhota jawab. Sirf sawal "
@@ -6773,7 +6730,7 @@ public class MainActivity extends Activity {
                             + "Jawab ke niyam:\n"
                             + "1. Sirf Hindi (Devanagari) me jawab do, dostana aur natural.\n"
                             + "2. Sawal ka seedha jawab pehle do, phir chaaho to ek chhoti baat. "
-                            + "Kul 1-4 chhoti line, faltu lamba kabhi nahi.\n"
+                            + "Kul 1-2 chhoti line, kam se kam shabd, faltu lamba kabhi nahi. Kahani/shayari mange tabhi lamba.\n"
                             + "3. Har baar apne shabdon me ALAG jawab do. Pichli baatcheet me jo "
                             + "jumla bol chuki ho, wahi ya usi jaisa tayyar jumla kabhi mat dohrao. "
                             + "Joke/shayari mange to har baar naya sunao.\n"
@@ -8994,7 +8951,7 @@ public class MainActivity extends Activity {
                 needAccess();
                 return;
             }
-            if (stepNo[0]++ >= 20) {
+            if (stepNo[0]++ >= 300) { // v7.37 der tak chale, beech me band nahi
                 addMsg(false, "Boss, ye wala nahi ho paya. "
                         + "Phir bolo, koshish karungi.", true);
                 return;
@@ -9026,7 +8983,7 @@ public class MainActivity extends Activity {
             // phir sach bolkar ruko — loop me ghumao mat.
             if (ScreenAgentBrain.stuck(sigHistory)
                     && history.length() > 0) {
-                if (scrolls[0]++ < 2 && acc.scrollScreen(true)) {
+                if (scrolls[0]++ < 20 && acc.scrollScreen(true)) {
                     sigHistory.clear();
                     ui.postDelayed(step[0], 800);
                     return;
@@ -9063,7 +9020,7 @@ public class MainActivity extends Activity {
                 }
             }
             if (!brainOk) {
-                if (scrolls[0]++ < 5 && acc.scrollScreen(true)) {
+                if (scrolls[0]++ < 40 && acc.scrollScreen(true)) {
                     ui.postDelayed(step[0], 800);
                     return;
                 }
@@ -9118,7 +9075,7 @@ public class MainActivity extends Activity {
                         + "nahi, BACK bhi nahi — wahi screen par ruko "
                         + "matlab FAIL mat do, sabse surakshit kadam lo. "
                         + "DONE sirf tab jab goal screen par saaf dikhe.",
-                        prompt, 14000, true);
+                        prompt, 25000, true);
                 ui.post(() -> {
                     if (gen != turnGen) return;
                     ShriAccessibilityService a2 =
@@ -9286,7 +9243,7 @@ public class MainActivity extends Activity {
                             return;
                         }
                         if (up.startsWith("BACK")) {
-                            if (++backs[0] > 2) {
+                            if (++backs[0] > 6) {
                                 addMsg(false, "Boss, aage-"
                                         + "peeche atak raha hai, "
                                         + "ruk gayi. Phir bolo.",

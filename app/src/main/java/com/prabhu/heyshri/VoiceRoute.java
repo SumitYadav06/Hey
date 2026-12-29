@@ -55,7 +55,7 @@ final class VoiceRoute {
      *  English me type kar deta tha, wahi galat type ki ek wajah. */
     static String[] additionalLanguages(String lang) {
         String l = (lang == null || lang.isEmpty()) ? "hi-IN" : lang;
-        return new String[]{l, "hi-IN".equals(l) ? "en-IN" : "hi-IN"};
+        return new String[]{l}; // v7.36 sirf Hindi — en-IN Hinglish ko English bana deta tha
     }
 
     /** Ek raasta fail ho to dusra — mic band kabhi nahi.

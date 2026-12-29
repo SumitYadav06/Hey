@@ -1552,7 +1552,9 @@ public final class ConversationBrain {
                 && has(s, "karo", "kar do", "lagao", "dabao",
                         "tap", "kholo", "chalao", "likho", "bhejo",
                         "chuno", "select", "on karo", "off karo",
-                        "follow", "like", "share", "save")
+                        "follow", "like", "share", "save", "scroll", "note",
+                        "story", "comment", "subscribe", "unfollow",
+                        "dislike", "profile", "reel", "photo", "video")
                 && !has(s, "search karo", "dhundho")
                 && !s.contains("?")) {
             return r("SCREEN_AGENT", raw.trim(), "", "");

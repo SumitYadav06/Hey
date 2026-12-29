@@ -1559,8 +1559,7 @@ public class ParserTest {
                 pass++; System.out.println("PASS  [route] kaun-suna label");
             } else { fail++; System.out.println("FAIL  [route] label"); }
             String[] langs = VoiceRoute.additionalLanguages("hi-IN");
-            if (langs.length == 2 && langs[0].equals("hi-IN")
-                    && langs[1].equals("en-IN")
+            if (langs.length == 1 && langs[0].equals("hi-IN")
                     && VoiceRoute.additionalLanguages(null)[0].equals("hi-IN")) {
                 pass++; System.out.println("PASS  [route] Hindi pehle");
             } else { fail++; System.out.println("FAIL  [route] bhasha order"); }
@@ -1662,6 +1661,24 @@ public class ParserTest {
                 else { fail++;
                     System.out.println("FAIL  [route6] "+c[0]+" -> "+got
                             +" (expected "+c[5]+")"); }
+            }
+            // v7.36 halki awaaz normalize: peak upar, phate nahi
+            {
+                byte[] raw = new byte[200];
+                for (int i = 0; i < 100; i++) {
+                    int v = (i % 2 == 0) ? 900 : -900;
+                    raw[i*2] = (byte)(v & 0xff); raw[i*2+1] = (byte)((v>>8)&0xff);
+                }
+                byte[] out = VoiceFix.normalizePcm(raw);
+                int peak = 0;
+                for (int i = 0; i + 1 < out.length; i += 2) {
+                    int v = (out[i]&0xff) | (out[i+1]<<8);
+                    if (v > 32767) v -= 65536;
+                    peak = Math.max(peak, Math.abs(v));
+                }
+                if (peak > 7000 && peak <= 32767) { pass++;
+                    System.out.println("PASS  [voice736] normalize peak=" + peak); }
+                else { fail++; System.out.println("FAIL  [voice736] peak=" + peak); }
             }
             if (VoiceRoute.label("gemini").isEmpty()
                     && VoiceRoute.afterFailure("gemini").equals("google")
@@ -2055,6 +2072,9 @@ public class ParserTest {
         checkExact("is reel ko like karo","SCREEN_ACTION","reel_like","instagram");
         checkExact("reel open karke like karo","SCREEN_ACTION","reel_like","instagram");
         check("modi ki reel kholkar like karo","SCREEN_ACTION","reel_like|instagram|modi");
+        check("instagram me priya ki reel story par lagao","REEL_TO_STORY",null);
+        check("meri highlight check karo","SCREEN_AGENT","highlight");
+        check("chrome me incognito kholo","CHROME_INCOGNITO",null);
         check("open. Facebook aur a1mau ke reel ko like karo","SCREEN_ACTION","reel_like|facebook|a1mau");
         check("facebook open karo aur rahul ke reel ko like karo","SCREEN_ACTION","reel_like|facebook|rahul");
         check("rahul ki reel like karo","SCREEN_ACTION","reel_like|instagram|rahul");

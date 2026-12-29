@@ -171,12 +171,12 @@ final class GeminiAudioMic {
             if (android.media.audiofx.AutomaticGainControl.isAvailable()) {
                 android.media.audiofx.AutomaticGainControl agc =
                         android.media.audiofx.AutomaticGainControl.create(sid);
-                if (agc != null) agc.setEnabled(true);
+                if (agc != null) agc.setEnabled(false); // v7.36 raw awaaz, AGC shabd bigadta tha
             }
             if (android.media.audiofx.NoiseSuppressor.isAvailable()) {
                 android.media.audiofx.NoiseSuppressor ns =
                         android.media.audiofx.NoiseSuppressor.create(sid);
-                if (ns != null) ns.setEnabled(true);
+                if (ns != null) ns.setEnabled(false); // v7.36 noise-suppressor halke shabd kaat deta tha
             }
             // AEC nahi: halki awaaz ke shabd kaat deta tha (v7.30).
         } catch (Throwable ignored) {}
@@ -185,7 +185,7 @@ final class GeminiAudioMic {
         // Bolne se pehle ka 300 ms bhi rakho — pehla shabd na kate.
         java.util.ArrayDeque<byte[]> preRoll = new java.util.ArrayDeque<>();
         short[] buf = new short[800]; // 50 ms
-        double gain = 1.2;
+        double gain = 1.0; // raw, aakhir me normalize hoga
         // v6.2: noise 220 se shuru tha to pehli threshold 660 ho
         // jati thi — halki awaaz "bola hi nahi" ban jati thi aur
         // fallback bhi nahi chalta tha. Ab neeche se shuru, jaldi
@@ -220,11 +220,11 @@ final class GeminiAudioMic {
                     noise = noise * 0.88 + rms * 0.12;
                 // Halki awaaz bhi speech hai: pehle 420/3x tha,
                 // aam-dheere bolne par pakadta hi nahi tha.
-                boolean loud = rms > Math.max(200, noise * 2.6);
+                boolean loud = rms > Math.max(135, noise * 2.1);
                 // Bolna shuru ho jaye to halke shabd bhi bolna
                 // hi hain — beech me kaat kar aadha command nahi.
                 boolean softSpeech = speech
-                        && rms > Math.max(115, noise * 1.65);
+                        && rms > Math.max(80, noise * 1.4);
                 if (loud || softSpeech) {
                     speech = true;
                     speechMs += frameMs;
@@ -238,9 +238,7 @@ final class GeminiAudioMic {
                     // awaaz phad deta tha. Halka, dheere badlo.
                     // v7.28: AGC ke upar tez gain awaaz phad
                     // deta tha, shabd galat bante the. Halka gain.
-                    double want = Math.max(0.7,
-                            Math.min(2.0, 2600.0 / rms));
-                    gain += (want - gain) * 0.12;
+gain = 1.0; // beech me gain badalna awaaz phadta tha
                 }
                 byte[] frame = new byte[n * 2];
                 for (int i = 0; i < n; i++) {
@@ -272,9 +270,9 @@ final class GeminiAudioMic {
                 }
                 // Chhota jawab ("haan", "nahi") 300 ms se kam hota
                 // hai — purani shart par woh 15 second atka rehta tha.
-                if (speech && speechMs >= 100 && silenceMs >= (speechMs < 700 ? 1000 : 1800)) break; // poori baat, aadha nahi
+                if (speech && speechMs >= 100 && silenceMs >= (speechMs < 700 ? 1400 : 1800)) break; // poori baat, aadha nahi
                 if (!speech && totalMs >= 7000) break;
-                if (totalMs >= 30000) break; // lambi command
+                if (totalMs >= 45000) break; // lambi command
             }
         } catch (Throwable ignored) {
         } finally {
@@ -290,7 +288,7 @@ final class GeminiAudioMic {
                 lastRecordError = "unclear";
             return null;
         }
-        return wav(pcm.toByteArray());
+        return wav(VoiceFix.normalizePcm(pcm.toByteArray()));
     }
 
     /** 16 kHz mono 16-bit PCM -> WAV (Gemini audio/wav). */
@@ -382,11 +380,11 @@ final class GeminiAudioMic {
         // Kul 10 second: der lage to caller usi baar Google par
         // switch karega. Pehle 16 second tak atka rehta tha, phir
         // bhi dobara bolna padta tha.
-        long deadline = System.currentTimeMillis() + 10000;
+        long deadline = System.currentTimeMillis() + 28000; // model fail ho to agla bhi try ho, aadha na ruke
         for (String model : models(app)) {
             if (gen != sessionGen) return null;
             long remain = deadline - System.currentTimeMillis();
-            if (remain < 2000) break;
+            if (remain < 3000) break;
             HttpURLConnection c = null;
             try {
                 JSONObject inline = new JSONObject()
@@ -408,7 +406,7 @@ final class GeminiAudioMic {
                 c.setRequestMethod("POST");
                 c.setConnectTimeout((int) Math.min(4000,
                         Math.max(1000, remain / 3)));
-                c.setReadTimeout((int) Math.min(8000,
+                c.setReadTimeout((int) Math.min(14000,
                         Math.max(1000, remain)));
                 c.setDoOutput(true);
                 c.setRequestProperty("Content-Type", "application/json");

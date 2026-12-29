@@ -61,6 +61,21 @@ public class OverlayService extends Service {
     public static volatile boolean running = false;
     /** Orb abhi sun/bol raha hai — wake listener takraav na kare. */
     public static volatile boolean orbBusy = false;
+    private static volatile OverlayService instance;
+
+    /** v7.37 app khula ho to overlay saathi chhupa rahe — ghar
+     *  par ek hi mic (call button), double saathi/mic nahi.
+     *  Dusri app par jaate hi saathi wapas dikhega. */
+    public static void refreshHomeVisibility() {
+        OverlayService o = instance;
+        if (o == null || o.box == null) return;
+        o.ui.post(() -> {
+            if (o.box == null) return;
+            boolean show = o.expanded || o.listening
+                    || (!o.hidden && !MainActivity.foreground);
+            o.box.setVisibility(show ? View.VISIBLE : View.GONE);
+        });
+    }
 
     private static final int NOTIF_ID = 79;
     private static final int REQ_ORB = 7921;
@@ -144,6 +159,7 @@ public class OverlayService extends Service {
     }
 
     private int onStartInner(Intent intent, int startId) {
+        instance = this;
         String action = intent == null ? null : intent.getAction();
         if (ACTION_TOGGLE_HIDE.equals(action)) {
             if (box == null && canOverlay() && !createBubble()) {
@@ -215,8 +231,7 @@ public class OverlayService extends Service {
         VoskMic.ensureModel(this, null, () -> {}, why -> {});
         hidden = getSharedPreferences("shri", MODE_PRIVATE)
                 .getBoolean("overlay_hidden", false);
-        if (box != null && !expanded)
-            box.setVisibility(hidden ? View.GONE : View.VISIBLE);
+        if (box != null && !expanded) refreshHomeVisibility();
         if (ACTION_CALL_ROBOT.equals(action)) {
             // v7.28: call par robot khud ON nahi hoga.
             return START_STICKY;
@@ -503,7 +518,7 @@ public class OverlayService extends Service {
         expandedShiftX = 0; expandedShiftY = 0;
         hideEdgeGlow();
         orbBusy = false;
-        if (box != null) box.setVisibility(hidden ? View.GONE : View.VISIBLE);
+        refreshHomeVisibility();
         if (orb != null) {
             orb.setState(0);
             orb.setLevel(0f);
@@ -1696,6 +1711,7 @@ public class OverlayService extends Service {
     }
 
     @Override public void onDestroy() {
+        if (instance == this) instance = null;
         running = false;
         orbBusy = false;
         pendingWakeCmd = null;

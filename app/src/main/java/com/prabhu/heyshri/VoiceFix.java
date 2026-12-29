@@ -22,6 +22,35 @@ import java.util.Map;
 public final class VoiceFix {
     private VoiceFix() {}
 
+    /** Poori recording peak-normalize + DC hatao: halki awaaz
+     *  saaf upar, tez phate nahi (v7.36 audio clarity). */
+    static byte[] normalizePcm(byte[] pcm) {
+        if (pcm == null || pcm.length < 2) return pcm;
+        long sum = 0; int n = pcm.length / 2;
+        int[] vals = new int[n];
+        for (int i = 0; i < n; i++) {
+            int v = (pcm[i*2] & 0xff) | (pcm[i*2+1] << 8);
+            if (v > 32767) v -= 65536;
+            vals[i] = v; sum += v;
+        }
+        int dc = (int) (sum / Math.max(1, n));
+        int peak = 0;
+        for (int i = 0; i < n; i++) {
+            vals[i] -= dc;
+            peak = Math.max(peak, Math.abs(vals[i]));
+        }
+        if (peak < 300) return pcm;
+        double gain = Math.min(8.0, 26000.0 / peak);
+        byte[] out = new byte[pcm.length];
+        for (int i = 0; i < n; i++) {
+            int s = (int) Math.max(-32767, Math.min(32767,
+                    Math.round(vals[i] * gain)));
+            out[i*2] = (byte) (s & 0xff);
+            out[i*2+1] = (byte) ((s >> 8) & 0xff);
+        }
+        return out;
+    }
+
     /** Command shabd-list: app naam + kaam ke shabd + aam contact. */
     static final String[] VOCAB = {
             "youtube", "whatsapp", "telegram", "facebook", "instagram",
