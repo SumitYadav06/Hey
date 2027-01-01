@@ -1537,11 +1537,11 @@ public class ParserTest {
                 {"best", false, false, false, "vosk"},
                 {null, true, true, true, "google"},
                 {"google", true, true, true, "google"},
-                {"offline", true, true, true, "google"},
+                {"offline", true, true, true, "vosk"},
                 {"offline", false, true, true, "vosk"},
-                {"offline", true, true, false, "google"},
+                {"offline", true, true, false, "vosk"},
                 {"offline", false, false, false, "vosk"},
-                {"app", true, true, true, "google"},
+                {"app", true, true, true, "vosk"},
             };
             for (Object[] c : routeCases) {
                 String got = VoiceRoute.decide((String) c[0],
@@ -1554,17 +1554,20 @@ public class ParserTest {
                             +" -> "+got+" (expected "+c[4]+")"); }
             }
             // v5.9: kaun suna sachha label + Hindi bhasha pehle
-            if (VoiceRoute.label("google").isEmpty()
-                    && VoiceRoute.label("vosk").isEmpty()) {
+            if (VoiceRoute.label("tinyasr").contains("TinyASR")
+                    && VoiceRoute.label("google").contains("Google")
+                    && !VoiceRoute.label("vosk").isEmpty()) {
                 pass++; System.out.println("PASS  [route] kaun-suna label");
             } else { fail++; System.out.println("FAIL  [route] label"); }
             String[] langs = VoiceRoute.additionalLanguages("hi-IN");
-            if (langs.length == 1 && langs[0].equals("hi-IN")
+            if (langs.length == 2 && langs[0].equals("hi-IN")
+                    && langs[1].equals("en-IN")
                     && VoiceRoute.additionalLanguages(null)[0].equals("hi-IN")) {
                 pass++; System.out.println("PASS  [route] Hindi pehle");
             } else { fail++; System.out.println("FAIL  [route] bhasha order"); }
-            if (VoiceRoute.afterFailure("google").equals("vosk")
-                    && VoiceRoute.afterFailure("vosk").equals("google")) {
+            if (VoiceRoute.afterFailure("tinyasr").equals("google")
+                    && VoiceRoute.afterFailure("google").equals("vosk")
+                    && VoiceRoute.afterFailure("vosk").equals("gemini")) {
                 pass++; System.out.println("PASS  [route] fail par dusra raasta");
             } else { fail++; System.out.println("FAIL  [route] afterFailure"); }
         }
@@ -1641,15 +1644,17 @@ public class ParserTest {
 
             // v6.0 route: Gemini dimag pehle (key+net), phir Google,
             // phir Vosk. Key/net na ho to Google/Vosk.
+            // v7.45: TinyASR taiyaar na ho to Google, warna Vosk;
+            // Gemini decide me kabhi pehla nahi (aakhri backup hai).
             Object[][] gr = {
-                {"gemini", true, true, true, true, "gemini"},
+                {"gemini", true, true, true, true, "google"},
                 {"gemini", true, true, true, false, "google"},
                 {"gemini", false, true, true, true, "vosk"},
                 {"gemini", true, false, true, false, "vosk"},
-                {"gemini", true, false, true, true, "gemini"},
-                {"best", true, true, true, true, "gemini"},
-                {"offline", true, true, true, true, "gemini"},
-                {null, true, true, true, true, "gemini"},
+                {"gemini", true, false, true, true, "vosk"},
+                {"best", true, true, true, true, "google"},
+                {"offline", true, true, true, true, "vosk"},
+                {null, true, true, true, true, "google"},
             };
             for (Object[] c : gr) {
                 String got = VoiceRoute.decide((String) c[0],
@@ -1680,9 +1685,9 @@ public class ParserTest {
                     System.out.println("PASS  [voice736] normalize peak=" + peak); }
                 else { fail++; System.out.println("FAIL  [voice736] peak=" + peak); }
             }
-            if (VoiceRoute.label("gemini").isEmpty()
-                    && VoiceRoute.afterFailure("gemini").equals("google")
-                    && VoiceRoute.isBest("gemini")
+            if (!VoiceRoute.label("gemini").isEmpty()
+                    && VoiceRoute.afterFailure("gemini").equals("tinyasr")
+                    && !VoiceRoute.isBest("gemini")
                     && VoiceRoute.isGemini("gemini")) {
                 pass++; System.out.println("PASS  [route6] Gemini label/fallback");
             } else { fail++; System.out.println("FAIL  [route6] label"); }
@@ -1900,16 +1905,20 @@ public class ParserTest {
             checkWake("hey siri","");
             checkWake("hey max","");
             checkWake("aaj mausam achha hai doston ke saath baat ho rahi hai",null);
-            // Vosk hi sunega, screen par model naam nahi
-            if (VoiceRoute.decide("gemini",true,true,true,true)
-                        .equals(VoiceRoute.GEMINI)
-                    && VoiceRoute.decide("best",true,true,true,false)
+            // v7.45 TinyASR pehla/default, Gemini aakhir me
+            if (VoiceRoute.decide("tinyasr",true,true,true,true,true)
+                        .equals(VoiceRoute.TINY)
+                    && VoiceRoute.decide("gemini",true,true,true,true,true)
+                        .equals(VoiceRoute.TINY)
+                    && VoiceRoute.decide(null,false,false,false,false,true)
+                        .equals(VoiceRoute.TINY)
+                    && VoiceRoute.decide("tinyasr",true,true,true,true,false)
                         .equals(VoiceRoute.GOOGLE)
-                    && VoiceRoute.decide("best",false,true,true,false)
-                        .equals(VoiceRoute.VOSK)
-                    && VoiceRoute.label(VoiceRoute.VOSK).isEmpty()) {
-                pass++; System.out.println("PASS  [voice] Vosk hi sunega");
-            } else { fail++; System.out.println("FAIL  [voice] Vosk"); }
+                    && VoiceRoute.decide("google",true,true,true,true,true)
+                        .equals(VoiceRoute.GOOGLE)
+                    && VoiceRoute.label(VoiceRoute.TINY).contains("TinyASR")) {
+                pass++; System.out.println("PASS  [voice] TinyASR pehla");
+            } else { fail++; System.out.println("FAIL  [voice] TinyASR"); }
         }
 
 
@@ -3548,8 +3557,9 @@ public class ParserTest {
             double rmsOut = cnt == 0 ? 0 : Math.sqrt((double) sumSq / cnt);
             boolean okAudio = out.length < pcm.length && rmsOut > 2500
                     && peak <= 32767;
+            // koi ID hardcode nahi — user har baar alag ID test karta hai
             boolean okBias = VoiceFix.BIAS_WORDS.length >= 30
-                    && java.util.Arrays.asList(VoiceFix.BIAS_WORDS)
+                    && !java.util.Arrays.asList(VoiceFix.BIAS_WORDS)
                             .contains("a1mau");
             boolean okPrompt = VisionBrain.promptFor(true, "")
                     .contains("screen") && VisionBrain.promptFor(false, "")
@@ -3572,6 +3582,39 @@ public class ParserTest {
         check("instagram kholo aur modi ki profile search karke follow karo","INSTAGRAM_PROFILE","follow");
         check("modi ki profile kholo aur video like karo","SCREEN_ACTION","like");
         check("screen par updates dabao","CLICK_TEXT","updates");
+
+        // v7.45 TinyASR Devanagari command samjhe
+        check("इंस्टाग्राम खोलो","OPEN_APP","com.instagram.android");
+        check("इंस्टाग्राम खोलो और रील लाइक करो","SCREEN_ACTION","like");
+        check("यूट्यूब खोलो","OPEN_APP","com.google.android.youtube");
+        check("व्हाट्सएप पर स्टेटस लगाओ","STATUS_POST","whatsapp");
+        check("स्क्रीन देखो","SCREEN_READ",null);
+        if (VoiceFix.correct("इंस्टाग्राम खोलो और रील लाइक करो")
+                .contains("instagram")
+                && VoiceFix.correct("इंस्टाग्राम खोलो और रील लाइक करो")
+                .contains("like")) { pass++;
+            System.out.println("PASS  [tiny] Devanagari sudhaar"); }
+        else { fail++; System.out.println("FAIL  [tiny] Devanagari sudhaar"); }
+
+        // v7.45 video trim + memory pin/vaada
+        checkExact("video 5 se 20 second kaato","VIDEO_TRIM","5","20");
+        checkExact("video trim karo 10 second tak","VIDEO_TRIM","0","10");
+        check("photo se video banao","VIDEO_EDIT_INFO",null);
+        {
+            String mem = LongMemory.merge("", "mera naam Sumit hai", 1000);
+            mem = LongMemory.merge(mem, "mujhe kal video banana hai", 2000);
+            mem = LongMemory.setPinned(mem, "naam", true);
+            boolean okMem = LongMemory.factsText(mem).contains("Sumit")
+                    && LongMemory.entries(mem).size() >= 2
+                    && LongMemory.contextFor(mem, null, "mera naam kya hai", 3000)
+                            .contains("Sumit")
+                    && LongMemory.factCount(
+                            LongMemory.removeFact(mem, "naam"))
+                            == LongMemory.factCount(mem) - 1;
+            if (okMem) { pass++;
+                System.out.println("PASS  [memory] vaada+pin+delete"); }
+            else { fail++; System.out.println("FAIL  [memory] " + mem); }
+        }
 
         System.out.println("\nRESULT: "+pass+" passed, "+fail+" failed");
         if(fail>0) System.exit(1);

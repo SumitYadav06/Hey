@@ -109,9 +109,11 @@ public class OverlayService extends Service {
     private boolean forceGoogleOnce = false;
     private boolean forceVoskOnce = false;
     private boolean forceGeminiOnce = false;
+    private boolean forceTinyOnce = false;
     private boolean googleTriedOnce = false;
     private boolean voskTriedOnce = false;
     private boolean geminiTriedOnce = false;
+    private boolean tinyTriedOnce = false;
     private String pendingWakeCmd = null;
     private int session = 0;
     private int retry = 0;
@@ -619,9 +621,9 @@ public class OverlayService extends Service {
         expand("Boliye Boss...");
         if (fresh) {
             googleTriedOnce = false; voskTriedOnce = false;
-            geminiTriedOnce = false;
+            geminiTriedOnce = false; tinyTriedOnce = false;
             forceGoogleOnce = false; forceVoskOnce = false;
-            forceGeminiOnce = false;
+            forceGeminiOnce = false; forceTinyOnce = false;
         }
         if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)
                 != PackageManager.PERMISSION_GRANTED) {
@@ -651,22 +653,33 @@ public class OverlayService extends Service {
         }
         pauseWake();
         goForeground(true); // mic type bhi, warna background me mic band
-        // v6.0 route: Sabse best (Gemini dimag se) pehle jab key+net
-        // ho, fail ho to Google, phir Vosk. Wake ke baad command
-        // bhi yahin se sunega.
+        // v7.45 route: TinyASR pehla/default, phir Google, Vosk,
+        // Gemini sabse aakhri backup. Wake ke baad bhi yahi.
         boolean googleAvail = RecognizerFactory.isAvailable(this)
                 || SpeechRecognizer.isRecognitionAvailable(this);
         String route;
-        if (forceVoskOnce) route = VoiceRoute.VOSK;
+        if (forceTinyOnce) route = VoiceRoute.TINY;
+        else if (forceVoskOnce) route = VoiceRoute.VOSK;
         else if (forceGoogleOnce) route = VoiceRoute.GOOGLE;
         else if (forceGeminiOnce) route = VoiceRoute.GEMINI;
         else route = VoiceRoute.decide(
                 getSharedPreferences("shri", MODE_PRIVATE)
-                        .getString("voice_method", "gemini"),
+                        .getString("voice_method", "tinyasr"),
                 hasInternet(), googleAvail, VoskMic.modelReady(this),
-                geminiAudioReady());
+                geminiAudioReady(), TinyAsrMic.ready(this));
         forceGoogleOnce = false; forceVoskOnce = false;
-        forceGeminiOnce = false;
+        forceGeminiOnce = false; forceTinyOnce = false;
+        if (VoiceRoute.TINY.equals(route)) {
+            if (TinyAsrMic.ready(this)) {
+                startTinyListening(fresh);
+                return;
+            }
+            TinyAsrMic.ensureModel(this, null);
+            tinyTriedOnce = true;
+            if (fallbackListen(session)) return;
+            startVoskListening(fresh);
+            return;
+        }
         if (VoiceRoute.GEMINI.equals(route)) {
             startGeminiListening(fresh);
             return;
@@ -761,15 +774,9 @@ public class OverlayService extends Service {
                     execute(heard);
                     return;
                 }
-                // Google fail (net/server/suna nahi): usi baar Vosk
-                // offline sunega, mic band nahi. Loop rok: ek baar hi.
-                if (!voskTriedOnce
-                        && e != SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
-                    forceVoskOnce = true;
-                    setStatus("Boliye Boss 🎤");
-                    ui.postDelayed(() -> {
-                        if (s == session && !listening) startListening(false);
-                    }, 400);
+                // Google fail: bacha raasta usi baar sunega.
+                if (e != SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS
+                        && fallbackListen(s)) {
                     return;
                 }
                 if (orb != null) orb.setState(3);
@@ -828,12 +835,8 @@ public class OverlayService extends Service {
         } catch (Throwable e) {
             listening = false;
             SilentMic.unmuteDelayed(this, 600);
-            if (!voskTriedOnce) {
-                forceVoskOnce = true;
-                setStatus("Boliye Boss 🎤");
-                ui.postDelayed(() -> {
-                    if (s == session && !listening) startListening(false);
-                }, 400);
+            if (fallbackListen(s)) {
+                // bacha raasta sunega
             } else if (retry < 1) {
                 retry++;
                 pauseWake();
@@ -846,6 +849,100 @@ public class OverlayService extends Service {
                 speakReply("Mic start nahi hua Boss, dobara dabaiye");
             }
         }
+    }
+
+    /** Agla fallback: TinyASR -> Google -> Vosk -> Gemini aakhir
+     *  me (setting se band ho sakta hai). True = chal pada. */
+    private boolean fallbackListen(final int s) {
+        String next = null;
+        if (!tinyTriedOnce && TinyAsrMic.ready(this)) next = VoiceRoute.TINY;
+        else if (!googleTriedOnce && hasInternet()
+                && (RecognizerFactory.isAvailable(this)
+                    || SpeechRecognizer.isRecognitionAvailable(this)))
+            next = VoiceRoute.GOOGLE;
+        else if (!voskTriedOnce) next = VoiceRoute.VOSK;
+        else if (!geminiTriedOnce && geminiAudioReady()
+                && getSharedPreferences("shri", MODE_PRIVATE)
+                        .getBoolean("gemini_backup", true))
+            next = VoiceRoute.GEMINI;
+        if (next == null) return false;
+        if (VoiceRoute.TINY.equals(next)) forceTinyOnce = true;
+        else if (VoiceRoute.GOOGLE.equals(next)) forceGoogleOnce = true;
+        else if (VoiceRoute.VOSK.equals(next)) forceVoskOnce = true;
+        else forceGeminiOnce = true;
+        setStatus("Phir se boliye Boss 🎤");
+        ui.postDelayed(() -> {
+            if (s == session && !listening) startListening(false);
+        }, 400);
+        return true;
+    }
+
+    /** TinyASR offline sunna (v7.45) orb par: screen ke naam
+     *  context-bias me, naam/ID sahi pakde. */
+    private void startTinyListening(boolean fresh) {
+        tinyTriedOnce = true;
+        micRouteLabel = VoiceRoute.label(VoiceRoute.TINY);
+        expand("Boliye Boss 🎤");
+        if (orb != null) orb.setState(1);
+        listening = true;
+        lastPartial = "";
+        if (fresh) retry = 0;
+        final int s = ++session;
+        String hint = "";
+        try {
+            ShriAccessibilityService acc = ShriAccessibilityService.instance;
+            if (acc != null) {
+                StringBuilder labels = new StringBuilder();
+                int n = 0;
+                for (String e : acc.screenElements()) {
+                    String lab = e.replaceFirst(
+                            "^\\d+\\. \\[[^]]+] ", "").trim();
+                    if (lab.length() < 2 || lab.length() > 60) continue;
+                    if (labels.length() > 0) labels.append(", ");
+                    labels.append(lab);
+                    if (++n >= 35 || labels.length() > 850) break;
+                }
+                hint = labels.toString();
+            }
+        } catch (Throwable ignored) {}
+        TinyAsrMic.startCommand(this, "orb", hint, new TinyAsrMic.Listener() {
+            public void onLevel(float level) {
+                if (s == session && orb != null) orb.setLevel(level);
+            }
+            public void onPartial(String text) {
+                if (s != session) return;
+                lastPartial = text;
+                micLastCallbackAt = System.currentTimeMillis();
+                if (text != null && !text.isEmpty()) setStatus(text);
+            }
+            public void onFinal(String text) {
+                if (s != session) return;
+                cancelMicTimers();
+                listening = false;
+                if (orb != null) orb.setLevel(0f);
+                lastPartial = "";
+                execute(VoiceFix.correct(text));
+            }
+            public void onError(String why) {
+                if (s != session) return;
+                cancelMicTimers();
+                listening = false;
+                if (orb != null) orb.setLevel(0f);
+                if ("no_speech".equals(why)) {
+                    if (orb != null) orb.setState(3);
+                    speakReply("Kuch suna nahi Boss — orb dabakar boliye");
+                    return;
+                }
+                if (!fallbackListen(s)) {
+                    if (orb != null) orb.setState(3);
+                    speakReply("Mic nahi chala Boss, orb dobara dabaiye");
+                }
+            }
+            public void onStatus(String status) {
+                if (s == session) setStatus(status);
+            }
+        });
+        armMicWatchdog(s);
     }
 
     private boolean geminiAudioReady() {
@@ -921,19 +1018,7 @@ public class OverlayService extends Service {
                     speakReply("Kuch suna nahi Boss — orb dabakar boliye");
                     return;
                 }
-                if (!googleTriedOnce) {
-                    forceGoogleOnce = true;
-                    setStatus("Boliye Boss 🎤");
-                    ui.postDelayed(() -> {
-                        if (s == session && !listening) startListening(false);
-                    }, 350);
-                } else if (!voskTriedOnce) {
-                    forceVoskOnce = true;
-                    setStatus("Boliye Boss 🎤");
-                    ui.postDelayed(() -> {
-                        if (s == session && !listening) startListening(false);
-                    }, 350);
-                } else {
+                if (!fallbackListen(s)) {
                     if (orb != null) orb.setState(3);
                     speakReply("Mic nahi chala Boss, orb dobara dabaiye");
                 }
@@ -998,19 +1083,10 @@ public class OverlayService extends Service {
                 cancelMicTimers();
                 VoskMic.cancelCommand("orb");
                 listening = false;
-                if (googleTriedOnce || ++retry > 2) {
+                if (++retry > 3 || !fallbackListen(s)) {
                     if (orb != null) orb.setState(3);
                     speakReply("Mic nahi chala Boss, orb dobara dabaiye");
-                    return;
                 }
-                // Vosk fail (download/mic): usi baar Google fallback,
-                // user ko dobara dabana na pade.
-                setStatus("Ek second Boss…");
-                forceGoogleOnce = true; // pref-flip race nahi
-                ui.postDelayed(() -> {
-                    if (s != session || listening) return;
-                    startListening(false);
-                }, 400);
             }
             public void onStatus(String status) {
                 if (s == session) {
@@ -1148,6 +1224,7 @@ public class OverlayService extends Service {
 
     private void cancelListening(String msg) {
         VoskMic.cancelCommand("orb"); GeminiAudioMic.cancel("orb");
+        TinyAsrMic.cancelCommand("orb");
         session++;
         cancelMicTimers();
         listening = false;
@@ -1162,6 +1239,7 @@ public class OverlayService extends Service {
 
     private void destroyRecognizer() {
         VoskMic.cancelCommand("orb"); GeminiAudioMic.cancel("orb");
+        TinyAsrMic.cancelCommand("orb");
         if (recognizer != null) {
             try { recognizer.cancel(); } catch (Throwable ignored) {}
             try { recognizer.destroy(); } catch (Throwable ignored) {}
@@ -1573,8 +1651,23 @@ public class OverlayService extends Service {
                     if (r == TextToSpeech.LANG_MISSING_DATA
                             || r == TextToSpeech.LANG_NOT_SUPPORTED)
                         tts.setLanguage(Locale.getDefault());
-                    tts.setPitch(0.95f);
-                    tts.setSpeechRate(0.98f);
+                    // Main app wali chuni awaaz + pitch/speed hi
+                    // orb par bhi (v7.45 — pehle alag sunti thi).
+                    android.content.SharedPreferences pp =
+                            getSharedPreferences("shri", MODE_PRIVATE);
+                    try {
+                        String vn = pp.getString("tts_voice", "");
+                        if (vn != null && !vn.isEmpty()
+                                && tts.getVoices() != null)
+                            for (android.speech.tts.Voice v
+                                    : tts.getVoices())
+                                if (vn.equals(v.getName())) {
+                                    tts.setVoice(v);
+                                    break;
+                                }
+                    } catch (Throwable ignored) {}
+                    tts.setPitch(pp.getFloat("tts_pitch", 0.95f));
+                    tts.setSpeechRate(pp.getFloat("tts_rate", 0.98f));
                 }
                 ui.post(then);
             });

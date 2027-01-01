@@ -336,16 +336,11 @@ gain = 1.0; // beech me gain badalna awaaz phadta tha
         // pehle. Purana "jo chala wahi pehle" lite ko pehle
         // le aata tha aur wahi galat type karta tha. Flash ki
         // roz-limit lage to us din lite pehle, kal phir flash.
-        String[] all = {"gemini-2.5-flash", "gemini-3.5-flash-lite",
-                "gemini-3.1-flash-lite", "gemini-2.5-flash-lite"};
-        try {
-            SharedPreferences p = app.getSharedPreferences(
-                    "shri", Context.MODE_PRIVATE);
-            if (todayKey().equals(p.getString(
-                    "gemini_flash_limit_day", "")))
-                return new String[]{all[1], all[2], all[3], all[0]};
-        } catch (Throwable ignored) {}
-        return all;
+        // v7.45: 2.5 Flash retire reported — 3.5-flash-lite
+        // pehle, 2.5 sabse aakhir me sirf fallback.
+        return new String[]{"gemini-3.5-flash-lite",
+                "gemini-3.1-flash-lite", "gemini-2.5-flash-lite",
+                "gemini-2.5-flash"};
     }
 
     private static String transcribe(Context app, int gen, String apiKey,

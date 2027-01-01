@@ -28,9 +28,10 @@ final class VisionBrain {
         void onError(String why);
     }
 
+    // v7.45: 3.5-flash-lite pehle, 2.5 sabse aakhir (retire reported).
     private static final String[] MODELS = {
-            "gemini-2.5-flash", "gemini-3.5-flash-lite",
-            "gemini-3.1-flash-lite", "gemini-2.5-flash-lite"};
+            "gemini-3.5-flash-lite", "gemini-3.1-flash-lite",
+            "gemini-2.5-flash-lite", "gemini-2.5-flash"};
 
     /** Bitmap ko chhota JPEG banao (tez + kam data). */
     static byte[] toJpeg(Bitmap bmp) {

@@ -2846,6 +2846,27 @@ public final class CommandParser {
                 "take photo", "click photo", "photo click", "take a selfie",
                 "capture photo"))
             return r("PHOTO_CAPTURE");
+        // v7.45 video trim: "video 5 se 20 second kaato",
+        // "video trim karo 10 second tak". Photo-se-video abhi
+        // nahi hai — sach batao, camera mat kholo.
+        if (has(s, "photo se video", "photo ka video", "tasveer se video"))
+            return r("VIDEO_EDIT_INFO");
+        if (hasWord(s, "video") && has(s, "kaato", "kat do", "trim",
+                "cut karo", "chhota karo", "edit karo")) {
+            java.util.List<Integer> secs = new java.util.ArrayList<>();
+            java.util.regex.Matcher sm = java.util.regex.Pattern
+                    .compile("(\\d{1,4})\\s*(?:second|sec|s\\b)")
+                    .matcher(s);
+            while (sm.find()) secs.add(Integer.parseInt(sm.group(1)));
+            int from = 0, to = 0;
+            if (secs.size() >= 2) { from = secs.get(0); to = secs.get(1); }
+            else if (secs.size() == 1) {
+                if (has(s, "tak", "sirf", "pehle")) to = secs.get(0);
+                else from = secs.get(0);
+            }
+            return r("VIDEO_TRIM", String.valueOf(from),
+                    String.valueOf(to), "");
+        }
         if (has(s, "video banao", "video banana", "video record"))
             return r("CAMERA");
         if (hasWord(s, "camera")) return r("CAMERA");

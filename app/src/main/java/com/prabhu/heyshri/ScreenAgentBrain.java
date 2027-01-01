@@ -76,27 +76,47 @@ public final class ScreenAgentBrain {
     /** Goal pura hua screen par dikh raha hai kya — "ho gaya"
      *  bolne se pehle yahi sach hai. Check na ho sake to false
      *  (jhootha confirm nahi, dimag/agle kadam par chhodo). */
+    /** Element line se asal label: "3. [button] Liked" -> "liked".
+     *  v7.45: "Liked by Rahul" jaisi line saboot NAHI hai — wahi
+     *  jhootha "pehle se like hai" banata tha (v7.44 wala bug
+     *  screen-agent me bhi tha). Sirf chhota exact button label. */
+    static String labelOf(String element) {
+        if (element == null) return "";
+        String t = element.replaceFirst("^\\s*\\d+\\.\\s*", "")
+                .replaceFirst("^\\[[^]]+]\\s*", "").trim()
+                .toLowerCase(Locale.ROOT).replaceAll("\\s+", " ");
+        return t;
+    }
+
+    private static boolean anyLabel(List<String> elements,
+                                    String... exact) {
+        if (elements == null) return false;
+        for (String e : elements) {
+            String l = labelOf(e);
+            for (String x : exact) if (l.equals(x)) return true;
+        }
+        return false;
+    }
+
     public static boolean verifyDone(String goal,
                                      List<String> elements) {
         String g = low(goal);
-        StringBuilder sb = new StringBuilder();
-        if (elements != null)
-            for (String e : elements) sb.append(low(e));
-        String s = sb.toString();
-        if (s.trim().isEmpty()) return false;
-        if (has(g, "subscribe") && !has(g, "unsubscribe"))
-            return has(s, " subscribed ", "subscribed");
+        if (elements == null || elements.isEmpty()) return false;
         if (has(g, "unsubscribe"))
-            return !has(s, " subscribed ") && has(s, " subscribe ");
-        if (has(g, "follow") && !has(g, "unfollow"))
-            return has(s, " following ");
+            return anyLabel(elements, "subscribe")
+                    && !anyLabel(elements, "subscribed");
+        if (has(g, "subscribe"))
+            return anyLabel(elements, "subscribed");
         if (has(g, "unfollow"))
-            return has(s, " follow ") && !has(s, " following ");
+            return anyLabel(elements, "follow", "follow back")
+                    && !anyLabel(elements, "following");
+        if (has(g, "follow"))
+            return anyLabel(elements, "following");
         if (has(g, "like") && !has(g, "dislike", "unlike"))
-            return has(s, " liked ", "like button selected",
-                    "remove like");
+            return anyLabel(elements, "liked", "unlike",
+                    "remove like", "like button selected");
         if (has(g, "save"))
-            return has(s, " saved ", "remove from saved");
+            return anyLabel(elements, "saved", "remove from saved");
         return false;
     }
 

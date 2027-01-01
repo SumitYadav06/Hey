@@ -1,4 +1,28 @@
-# Hey Shri — Free Hindi Voice Assistant (v7.44)
+# Hey Shri — Free Hindi Voice Assistant (v7.45)
+
+## v7.45 — TinyASR sunna + bada premium UI
+- Sunna ab TinyASR se (Telegram ka open-source offline Hindi
+  model, ~30 MB pack pehli baar download, progress dikhega).
+  Bina net, phone par hi, naam/ID screen se samajhkar sunegi.
+  Order: TinyASR -> Google -> Vosk -> Gemini sabse aakhri
+  backup (Settings se band bhi ho sakta hai). Settings me
+  sunne ka chunav bhi hai. Native hissa na bane to app
+  Google/Vosk se chalegi, crash nahi hoga.
+- UI thoda bada, shadow/glass set, full-screen premium —
+  chat/input/buttons bade, robot girl ke face par nahi,
+  girl maximum visible, call button side me hi.
+- Gemini model list refresh: 3.5-flash-lite pehle, 2.5
+  sabse aakhir me.
+- Yaad pakki: naam/pasand/kaam/vaade baaton se khud save,
+  kai din baad "yaad hai?" par recall. Settings > Meri yaad
+  me har yaad pin/delete kar sakte ho. Dimag ko pin ki hui
+  + sawal se milti yaad pehle jati hai (tez jawab).
+- Video trim voice se: "video 5 se 20 second kaato" —
+  video chuno, kata hissa gallery (Movies/HeyShri) me.
+  Photo se video abhi nahi banta, sach bolegi.
+- Screen agent: "Liked by ..." ko like ka saboot nahi
+  manegi; subscribe/follow/like sirf asal button label se
+  confirm hoga, galat channel/profile par action nahi.
 
 ## v7.44 — mic + like fix
 - "Liked by ..." text ko pehle-se-like nahi samjhegi; like ka

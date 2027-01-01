@@ -169,6 +169,12 @@ public final class VoiceFix {
                 {"आईडी", "id"}, {"प्रोफाइल", "profile"},
                 {"इंस्टा", "instagram"}, {"इन्स्टा", "instagram"},
                 {"लाइक", "like"}, {"रील", "reel"}, {"ओपन", "open"},
+                // v7.45 TinyASR Devanagari me sunega — aam command
+                // shabd Roman me badlo taaki parser pakka samjhe.
+                {"करो", "karo"}, {"और", "aur"}, {"पर", "par"},
+                {"देखो", "dekho"}, {"लगाओ", "lagao"}, {"चालू", "chalu"},
+                {"बंद", "band"}, {"स्क्रीन", "screen"}, {"वीडियो", "video"},
+                {"फॉलो करो", "follow karo"}, {"सब्सक्राइब करो", "subscribe karo"},
                 {"फॉलो", "follow"}, {"स्टेटस", "status"},
                 {"instagaram", "instagram"}, {"instgram", "instagram"},
                 {"insta gram", "instagram"}, {"watsapp", "whatsapp"},

@@ -157,9 +157,11 @@ public class MainActivity extends Activity {
     private boolean forceGoogleOnce = false;
     private boolean forceVoskOnce = false;
     private boolean forceGeminiOnce = false;
+    private boolean forceTinyOnce = false;
     private boolean googleTriedOnce = false;
     private boolean voskTriedOnce = false;
     private boolean geminiTriedOnce = false;
+    private boolean tinyTriedOnce = false;
     private boolean permFromSettings = false, voiceFromSettings = false;
     private Button permStartBtn;
     private boolean suppressToggle = false;
@@ -180,6 +182,8 @@ public class MainActivity extends Activity {
     private boolean systemVoicePending = false;
     private long systemVoiceStartedAt = 0;
     private static final int REQ_SYSTEM_VOICE = 77;
+    private static final int REQ_VIDEO_TRIM = 81;
+    private int trimFromSec = 0, trimToSec = 0;
     private FrameLayout permPanel, voicePanel;
     private TextToSpeech tts;
     private boolean ttsReady = false;
@@ -297,9 +301,14 @@ public class MainActivity extends Activity {
             prefs.edit().putString("voice_method", "gemini")
                     .putBoolean("voice_method_v61", true).apply();
         }
-        // v7.26: bina bade model ke sahi sunna — net ho to
-        // Gemini/Google, net na ho to Vosk offline khud.
-        prefs.edit().putString("voice_method", "gemini").apply();
+        // v7.45: TinyASR pehla/default sunna — Gemini achha nahi
+        // suna, har baar galat type hota tha. Ek baar default
+        // badlo; Settings me chunav badal sakte ho. Gemini ab
+        // sabse aakhri backup hai (setting se band bhi hota hai).
+        if (!prefs.getBoolean("voice_method_v745", false)) {
+            prefs.edit().putString("voice_method", "tinyasr")
+                    .putBoolean("voice_method_v745", true).apply();
+        }
         // v7.33: Hey + koi bhi naam — wake ek baar phir auto-ON.
         if (!prefs.getBoolean("wake_any_name_v733", false))
             prefs.edit().putBoolean("wake_listener", true)
@@ -314,6 +323,19 @@ public class MainActivity extends Activity {
         // sunna shuru ho, load ka intezaar na ho (v5.5 speed).
         ui.post(() -> VoskMic.ensureModel(this, null,
                 () -> {}, why -> {}));
+        // TinyASR Hindi pack (~30 MB) pehli baar peeche download —
+        // progress status me dikhega, taiyaar hote hi wahi sunegi.
+        if (TinyAsrMic.libAvailable() && !TinyAsrMic.ready(this)) {
+            TinyAsrMic.ensureModel(this, new TinyAsrMic.Listener() {
+                public void onLevel(float l) {}
+                public void onPartial(String t) {}
+                public void onFinal(String t) {}
+                public void onError(String w) {}
+                public void onStatus(String st) {
+                    if (status != null && !listening) status.setText(st);
+                }
+            });
+        }
         try { SilentMic.restoreIfNeeded(this); } catch (Throwable ignored) {}
         CommandParser.setAssistantName(assistantName());
         // Pichle 15 minute ki baatcheet yaad (app band karke kholo to bhi)
@@ -594,7 +616,7 @@ public class MainActivity extends Activity {
         GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
                 new int[]{c1, c2});
         g.setCornerRadius(dp(radius));
-        g.setStroke(1, stroke);
+        g.setStroke(dp(1), stroke);
         return g;
     }
 
@@ -654,8 +676,8 @@ public class MainActivity extends Activity {
         // Dark gradient taaki greeting/cards/input saaf padhein
         View shade = new View(this);
         shade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{Color.argb(95, 4, 3, 22), Color.argb(0, 4, 3, 22),
-                        Color.argb(0, 4, 3, 22), Color.argb(120, 4, 3, 22)}));
+                new int[]{Color.argb(130, 4, 3, 22), Color.argb(0, 4, 3, 22),
+                        Color.argb(0, 4, 3, 22), Color.argb(165, 4, 3, 22)}));
         root.addView(shade, new FrameLayout.LayoutParams(-1, -1));
         // Listening/speaking glow overlay (cyan/pink)
         glowOverlay = new View(this);
@@ -669,21 +691,22 @@ public class MainActivity extends Activity {
 
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(dp(12), dp(6), dp(12), dp(6));
+        col.setPadding(dp(16), dp(10), dp(16), dp(12));
         root.addView(col, new FrameLayout.LayoutParams(-1, -1));
 
         // v7.29 Home: screenshot jaisa saaf layout, apna original
         // code — menu | gol logo + Hey Shri | bell.
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        TextView menuBtn = tv("☰", 15, Color.WHITE, true);
+        TextView menuBtn = tv("☰", 18, Color.WHITE, true);
+        menuBtn.setElevation(dp(6));
         menuBtn.setGravity(Gravity.CENTER);
         menuBtn.setContentDescription("Menu");
         menuBtn.setBackground(glass(Color.argb(90, 25, 22, 70),
                 Color.argb(80, 12, 12, 45), 24,
                 Color.argb(150, 170, 150, 255)));
         menuBtn.setOnClickListener(v -> showMainMenu());
-        header.addView(menuBtn, new LinearLayout.LayoutParams(dp(36), dp(36)));
+        header.addView(menuBtn, new LinearLayout.LayoutParams(dp(46), dp(46)));
         View logoDot = new View(this);
         GradientDrawable logoBg = new GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
@@ -692,39 +715,40 @@ public class MainActivity extends Activity {
         logoBg.setShape(GradientDrawable.OVAL);
         logoDot.setBackground(logoBg);
         LinearLayout.LayoutParams logoLp =
-                new LinearLayout.LayoutParams(dp(26), dp(26));
+                new LinearLayout.LayoutParams(dp(34), dp(34));
         logoLp.leftMargin = dp(10); logoLp.rightMargin = dp(8);
         header.addView(logoDot, logoLp);
-        titleText = tv("Hey " + displayAssistantName(), 19, Color.WHITE, true);
+        titleText = tv("Hey " + displayAssistantName(), 23, Color.WHITE, true);
         titleText.setSingleLine(true);
         titleText.setEllipsize(android.text.TextUtils.TruncateAt.END);
         titleText.setMaxWidth(dp(190));
         header.addView(titleText);
         View spacer = new View(this);
         header.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1f));
-        TextView bell = tv("🔔", 14, Color.WHITE, true);
+        TextView bell = tv("🔔", 17, Color.WHITE, true);
+        bell.setElevation(dp(6));
         bell.setGravity(Gravity.CENTER);
         bell.setContentDescription("Notification");
         bell.setBackground(glass(Color.argb(90, 25, 22, 70),
                 Color.argb(80, 12, 12, 45), 24,
                 Color.argb(150, 170, 150, 255)));
         bell.setOnClickListener(v -> handle("notification padho"));
-        header.addView(bell, new LinearLayout.LayoutParams(dp(36), dp(36)));
+        header.addView(bell, new LinearLayout.LayoutParams(dp(46), dp(46)));
         col.addView(header);
 
         // Good evening, / Boss / Ready-Sun rahi + Energy card.
         LinearLayout greetRow = new LinearLayout(this);
         greetRow.setGravity(Gravity.CENTER_VERTICAL);
-        greetRow.setPadding(dp(2), dp(6), 0, 0);
+        greetRow.setPadding(dp(2), dp(10), 0, 0);
         LinearLayout greetCol = new LinearLayout(this);
         greetCol.setOrientation(LinearLayout.VERTICAL);
-        greetingText = tv(greeting(), 15, Color.WHITE, false);
+        greetingText = tv(greeting(), 17, Color.WHITE, false);
         greetingText.setIncludeFontPadding(false);
         greetCol.addView(greetingText);
-        TextView bossText = tv("Boss", 17, Color.WHITE, true);
+        TextView bossText = tv("Boss", 22, Color.WHITE, true);
         bossText.setIncludeFontPadding(false);
         greetCol.addView(bossText);
-        status = tv("Ready hoon Boss…", 12, Color.rgb(40, 220, 255), true);
+        status = tv("Ready hoon Boss…", 14, Color.rgb(40, 220, 255), true);
         status.setSingleLine(true);
         status.setEllipsize(android.text.TextUtils.TruncateAt.END);
         status.setPadding(0, dp(1), dp(8), 0);
@@ -733,11 +757,12 @@ public class MainActivity extends Activity {
         greetRow.addView(greetCol, new LinearLayout.LayoutParams(0, -2, 1f));
         LinearLayout energyCard = glassCard();
         energyCard.setGravity(Gravity.CENTER_VERTICAL);
-        energyCard.setPadding(dp(9), dp(5), dp(9), dp(5));
+        energyCard.setPadding(dp(12), dp(8), dp(12), dp(8));
+        energyCard.setElevation(dp(8));
         LinearLayout energyTop = new LinearLayout(this);
         energyTop.setGravity(Gravity.CENTER_VERTICAL);
         energyTop.addView(tv("⚡", 13, Color.rgb(255, 190, 60), true));
-        energyText = tv("--%", 14, Color.WHITE, true);
+        energyText = tv("--%", 16, Color.WHITE, true);
         energyText.setPadding(dp(6), 0, 0, 0);
         energyTop.addView(energyText);
         energyCard.addView(energyTop);
@@ -747,7 +772,7 @@ public class MainActivity extends Activity {
         energyCard.addView(energySub);
         energyCard.setOnClickListener(v -> cardAction("battery kitni hai"));
         greetRow.addView(energyCard,
-                new LinearLayout.LayoutParams(dp(72), dp(46)));
+                new LinearLayout.LayoutParams(dp(92), dp(58)));
         col.addView(greetRow);
 
         // v7.37 face ke side wala mic hata diya — ghar par ek hi
@@ -829,14 +854,15 @@ public class MainActivity extends Activity {
         scroll.setFillViewport(true);
         scroll.setBackground(glass(Color.argb(62, 18, 14, 48),
                 Color.argb(52, 8, 8, 30), 18, Color.argb(60, 170, 140, 255)));
-        scroll.setPadding(dp(8), dp(4), dp(8), dp(4));
+        scroll.setPadding(dp(10), dp(6), dp(10), dp(6));
+        scroll.setElevation(dp(10));
         scroll.setClipToPadding(false);
         chatBox = new LinearLayout(this);
         chatBox.setOrientation(LinearLayout.VERTICAL);
         chatBox.setPadding(0, dp(2), 0, dp(4));
         scroll.addView(chatBox);
-        LinearLayout.LayoutParams chatLp = new LinearLayout.LayoutParams(-1, dp(148));
-        chatLp.topMargin = dp(4);
+        LinearLayout.LayoutParams chatLp = new LinearLayout.LayoutParams(-1, dp(216));
+        chatLp.topMargin = dp(8);
         col.addView(scroll, chatLp);
 
         // galat command par sujhaav chips (smart madad)
@@ -908,20 +934,21 @@ public class MainActivity extends Activity {
         // pill input + send (mic button nahi — sirf floating orb, v6.1)
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(0, dp(5), 0, 0);
+        row.setPadding(0, dp(10), 0, 0);
         // Sirf likhne ka box — bolna floating orb se hoga (v6.1).
         LinearLayout pill = new LinearLayout(this);
         pill.setGravity(Gravity.CENTER_VERTICAL);
         pill.setBackground(glass(Color.argb(110, 35, 35, 95), Color.argb(90, 15, 30, 80),
                 28, Color.argb(150, 170, 130, 255)));
-        pill.setPadding(dp(6), dp(2), dp(4), dp(2));
+        pill.setPadding(dp(8), dp(4), dp(6), dp(4));
+        pill.setElevation(dp(10));
         input = new EditText(this);
         input.setHint(displayAssistantName() + " se kuch bhi poochho…");
         input.setHintTextColor(Color.rgb(165, 185, 220));
         input.setTextColor(Color.WHITE);
         input.setBackgroundColor(Color.TRANSPARENT);
-        input.setTextSize(14);
-        input.setPadding(dp(10), dp(7), dp(4), dp(7));
+        input.setTextSize(16);
+        input.setPadding(dp(12), dp(11), dp(6), dp(11));
         input.setSingleLine(true);
         input.setFilters(new android.text.InputFilter[]{
                 new android.text.InputFilter.LengthFilter(500)});
@@ -936,26 +963,27 @@ public class MainActivity extends Activity {
         pill.addView(input, new LinearLayout.LayoutParams(0, -2, 1f));
         row.addView(pill, new LinearLayout.LayoutParams(0, -2, 1f));
         Button send = new Button(this);
-        send.setText("➤"); send.setTextColor(Color.WHITE); send.setTextSize(15);
+        send.setText("➤"); send.setTextColor(Color.WHITE); send.setTextSize(19);
+        send.setElevation(dp(8));
         send.setPadding(0, 0, 0, 0);
         send.setMinWidth(0); send.setMinHeight(0);
         send.setBackground(glass(Color.rgb(0, 150, 255), Color.rgb(70, 60, 230), 26,
                 Color.argb(200, 180, 230, 255)));
         send.setOnClickListener(v -> sendInput());
-        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(dp(40), dp(40));
-        sp.leftMargin = dp(6);
+        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(dp(54), dp(54));
+        sp.leftMargin = dp(8);
         row.addView(send, sp);
         col.addView(row);
 
         // v7.43 call button side me chhota (input ke bagal),
         // neeche khaali space khatm.
         callBtn = new CallButtonView(this);
-        callBtn.setElevation(dp(8));
+        callBtn.setElevation(dp(12));
         callBtn.setContentDescription("Bolne ke liye dabaiye");
         callBtn.setOnClickListener(v -> onCallButtonTap());
         LinearLayout.LayoutParams cbp =
-                new LinearLayout.LayoutParams(dp(44), dp(44));
-        cbp.leftMargin = dp(6);
+                new LinearLayout.LayoutParams(dp(58), dp(58));
+        cbp.leftMargin = dp(8);
         row.addView(callBtn, cbp);
 
         homeEdgeGlow = new EdgeGlowView(this);
@@ -1749,8 +1777,9 @@ public class MainActivity extends Activity {
         try { releaseBgPlayer(); } catch (Throwable ignored) {}
         try { if (videoBg != null) videoBg.setVisibility(View.GONE); } catch (Throwable ignored) {}
         // Video fail ho to approved poster hi dikhega,
-        // canvas outline ladki kabhi nahi (v7.21).
-        try { if (posterBg != null) posterBg.setVisibility(View.GONE); } catch (Throwable ignored) {}
+        // canvas outline ladki kabhi nahi (v7.21, v7.45 fix:
+        // poster GONE tha, fallback toota tha).
+        try { if (posterBg != null) posterBg.setVisibility(View.VISIBLE); } catch (Throwable ignored) {}
         try { if (orb != null) orb.setVisibility(View.GONE); } catch (Throwable ignored) {}
         try { if (animBg != null) animBg.setVisibility(View.VISIBLE); } catch (Throwable ignored) {}
     }
@@ -1760,7 +1789,7 @@ public class MainActivity extends Activity {
         if (!liveVideoOn()) {           // OFF = approved poster
             releaseBgPlayer();
             videoBg.setVisibility(View.GONE);
-            posterBg.setVisibility(View.GONE);
+            posterBg.setVisibility(View.VISIBLE);
             orb.setVisibility(View.GONE);
             if (animBg != null) animBg.setVisibility(View.VISIBLE);
             return;
@@ -1885,6 +1914,7 @@ public class MainActivity extends Activity {
             if (micWatchdog != null) ui.removeCallbacks(micWatchdog);
             VoskMic.cancelCommand("main");
             GeminiAudioMic.cancel("main");
+            TinyAsrMic.cancelCommand("main");
             if (recognizer != null) {
                 try { recognizer.cancel(); } catch (Exception ignored) {}
             }
@@ -2063,9 +2093,10 @@ public class MainActivity extends Activity {
     // ---------------- chat ----------------
     private TextView bubble(boolean user, String text) {
         TextView tv = new TextView(this);
-        tv.setText(text); tv.setTextSize(13); tv.setLineSpacing(0, 1.15f);
-        tv.setPadding(dp(11), dp(7), dp(11), dp(7));
-        tv.setMaxWidth(dp(270));
+        tv.setText(text); tv.setTextSize(15); tv.setLineSpacing(0, 1.2f);
+        tv.setPadding(dp(14), dp(10), dp(14), dp(10));
+        tv.setMaxWidth(dp(300));
+        tv.setElevation(dp(4));
         tv.setTextColor(Color.WHITE);
         tv.setBackground(user
                 ? glass(Color.argb(185, 0, 130, 220), Color.argb(185, 110, 50, 230), 16,
@@ -2074,7 +2105,7 @@ public class MainActivity extends Activity {
                         Color.argb(130, 190, 140, 255)));
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, -2);
         p.gravity = user ? Gravity.END : Gravity.START;
-        p.topMargin = dp(5);
+        p.topMargin = dp(7);
         p.leftMargin = user ? dp(52) : 0;
         p.rightMargin = user ? 0 : dp(52);
         tv.setLayoutParams(p);
@@ -3558,6 +3589,15 @@ public class MainActivity extends Activity {
     private String voiceTestText(String heard, String fixed) {
         return "🎤 " + fixed + "\n(Test tha Boss.)";
     }
+    private String sunnaLabel() {
+        String m = prefs == null ? "tinyasr"
+                : prefs.getString("voice_method", "tinyasr");
+        if ("google".equals(m)) return "Google (net)";
+        if ("vosk".equals(m) || "app".equals(m) || "offline".equals(m))
+            return "Vosk offline";
+        return TinyAsrMic.ready(this) ? "TinyASR offline (sabse sahi)"
+                : "TinyASR (pack aa raha hai)";
+    }
     private boolean bestVoiceOn() {
         return prefs == null
                 || VoiceRoute.isBest(prefs.getString("voice_method", "gemini"));
@@ -3583,9 +3623,9 @@ public class MainActivity extends Activity {
         continuousListen = continuous;
         micRetryCount = 0; micLangRetried = false; micLang = cmdLang();
         googleTriedOnce = false; voskTriedOnce = false;
-        geminiTriedOnce = false;
+        geminiTriedOnce = false; tinyTriedOnce = false;
         forceGoogleOnce = false; forceVoskOnce = false;
-        forceGeminiOnce = false;
+        forceGeminiOnce = false; forceTinyOnce = false;
         wakeReleased = false;
         if (!continuous) conversationActive = true;
       try {
@@ -3676,6 +3716,108 @@ public class MainActivity extends Activity {
                 && !draft.trim().equals(best)) input.setText(draft);
         return true;
     }
+    /** Agla fallback raasta: TinyASR -> Google -> Vosk -> Gemini
+     *  (sabse aakhir, setting se band ho sakta hai). Jo try ho
+     *  chuka woh dobara nahi. Null = koi raasta nahi bacha. */
+    private String nextFallbackRoute() {
+        if (!tinyTriedOnce && TinyAsrMic.ready(this))
+            return VoiceRoute.TINY;
+        if (!googleTriedOnce && hasInternet()
+                && (RecognizerFactory.isAvailable(this)
+                    || SpeechRecognizer.isRecognitionAvailable(this)))
+            return VoiceRoute.GOOGLE;
+        if (!voskTriedOnce) return VoiceRoute.VOSK;
+        if (!geminiTriedOnce && geminiAudioReady()
+                && prefs.getBoolean("gemini_backup", true))
+            return VoiceRoute.GEMINI;
+        return null;
+    }
+
+    /** Fallback par jao, saaf bolkar — chup-chaap nahi (v7.44). */
+    private boolean fallbackListen() {
+        String next = resumed ? nextFallbackRoute() : null;
+        if (next == null) return false;
+        if (VoiceRoute.TINY.equals(next)) forceTinyOnce = true;
+        else if (VoiceRoute.GOOGLE.equals(next)) forceGoogleOnce = true;
+        else if (VoiceRoute.VOSK.equals(next)) forceVoskOnce = true;
+        else forceGeminiOnce = true;
+        setOrbState(1, "Phir se boliye Boss — "
+                + VoiceRoute.label(next) + " 🎤");
+        ui.postDelayed(() -> {
+            if (resumed && !listening) startListeningInner();
+        }, 400);
+        return true;
+    }
+
+    /** TinyASR offline sunna (v7.45): pehla/default raasta.
+     *  Screen ke naam context-bias me — naam/ID sahi pakde. */
+    private void startTinyListening() {
+        tinyTriedOnce = true;
+        micRouteLabel = VoiceRoute.label(VoiceRoute.TINY);
+        if (tts != null) try { tts.stop(); } catch (Throwable ignored) {}
+        stopGemini();
+        listening = true;
+        lastPartial = "";
+        final int session = ++micSession;
+        setOrbState(1, listeningText());
+        refreshBrainContext();
+        TinyAsrMic.startCommand(this, "main", voiceContextHint(),
+                new TinyAsrMic.Listener() {
+            public void onLevel(float level) {
+                if (session == micSession && orb != null)
+                    setRobotLevel(level);
+            }
+            public void onPartial(String text) {
+                if (session != micSession) return;
+                micLastCallbackAt = System.currentTimeMillis();
+                lastPartial = text;
+                if (status != null && text != null && !text.isEmpty())
+                    status.setText(text);
+            }
+            public void onFinal(String text) {
+                if (session != micSession) return;
+                listening = false;
+                if (orb != null) setRobotLevel(0f);
+                deliverHeard(java.util.Collections.singletonList(text));
+            }
+            public void onError(String why) {
+                if (session != micSession) return;
+                listening = false;
+                if (orb != null) setRobotLevel(0f);
+                if ("no_speech".equals(why)) {
+                    if (continuousListen && hasPendingQuestion()
+                            && conversationActive && resumed
+                            && ++silentRounds < 3) {
+                        setOrbState(1, "Boliye Boss, sun rahi hoon…");
+                        ui.postDelayed(() -> {
+                            if (resumed && !listening && conversationActive)
+                                startListeningInner();
+                        }, 500);
+                        return;
+                    }
+                    silentRounds = 0;
+                    continuousListen = false;
+                    if (voiceTestMode) {
+                        voiceTestMode = false;
+                        addMsg(false, "Voice test: kuch suna nahi Boss. "
+                                + "Paas se bolkar dobara try karein.", true);
+                    }
+                    setOrbState(0, "Kuch suna nahi Boss — mic dabakar boliye");
+                    return;
+                }
+                // Pack taiyaar nahi / load fail: dusra raasta sunega.
+                if (!fallbackListen()) {
+                    continuousListen = false;
+                    setOrbState(0, "Mic nahi chala Boss, dobara dabaiye");
+                }
+            }
+            public void onStatus(String st) {
+                if (session == micSession && status != null)
+                    status.setText(st);
+            }
+        });
+    }
+
     /** Sabse best sunna (v6.0): apni Gemini key se audio dimag ko
      *  jata hai, wahi sahi text + matlab nikaalta hai. Bolna khatm
      *  hote hi bhejta hai. Fail ho to usi baar Google, phir Vosk. */
@@ -3735,21 +3877,9 @@ public class MainActivity extends Activity {
                     setOrbState(0, "Kuch suna nahi Boss — mic dabakar boliye");
                     return;
                 }
-                // API/net/unclear: usi baar Google sunega, woh fail
-                // ho to Vosk — dobara dabana nahi padega.
-                if (!googleTriedOnce && resumed) {
-                    forceGoogleOnce = true;
-                    setOrbState(1, "Phir se boliye Boss — Google se sun rahi hoon 🎤");
-                    ui.postDelayed(() -> {
-                        if (resumed && !listening) startListeningInner();
-                    }, 350);
-                } else if (!voskTriedOnce && resumed) {
-                    forceVoskOnce = true;
-                    setOrbState(1, "Phir se boliye Boss — offline sun rahi hoon 🎤");
-                    ui.postDelayed(() -> {
-                        if (resumed && !listening) startListeningInner();
-                    }, 350);
-                } else {
+                // API/net/unclear: bacha hua raasta sunega —
+                // dobara dabana nahi padega.
+                if (!fallbackListen()) {
                     continuousListen = false;
                     setOrbState(0, "Mic nahi chala Boss, dobara dabaiye");
                 }
@@ -3870,15 +4000,10 @@ public class MainActivity extends Activity {
                 if (micWatchdog != null) ui.removeCallbacks(micWatchdog);
                 VoskMic.cancelCommand("main"); GeminiAudioMic.cancel("main");
                 listening = false;
-                // Usi baar Google fallback — user atka na rahe.
-                // Google pehle hi fail ho chuka ho to loop nahi.
-                if (!googleTriedOnce && micRetryCount < 2 && resumed) {
+                // Bacha hua raasta usi baar sunega — loop nahi,
+                // jo try ho chuka woh dobara nahi.
+                if (micRetryCount < 3 && fallbackListen()) {
                     micRetryCount++;
-                    forceGoogleOnce = true; // pref-flip race nahi
-                    setOrbState(1, "Ek second Boss… 🎤");
-                    ui.postDelayed(() -> {
-                        if (resumed && !listening) startListeningInner();
-                    }, 400);
                 } else {
                     setOrbState(0, "Mic nahi chala Boss, dobara dabaiye");
                 }
@@ -3912,12 +4037,14 @@ public class MainActivity extends Activity {
         if (listening) {
             // Gemini record ho raha ho to dobara dabana = bolna
             // khatm, audio turant dimag ko bhejo (cancel nahi).
-            if (GeminiAudioMic.finishNow("main")) {
+            if (GeminiAudioMic.finishNow("main")
+                    || TinyAsrMic.finishNow("main")) {
                 setOrbState(3, "Samajh rahi hoon Boss… 🧠");
                 return;
             }
             conversationActive = false; listenAfterSpeak = false; continuousListen = false;
             VoskMic.cancelCommand("main"); GeminiAudioMic.cancel("main");
+            TinyAsrMic.cancelCommand("main");
             cancelPartialDeliver();
             micSession++;
             if (micWatchdog != null) ui.removeCallbacks(micWatchdog);
@@ -3965,20 +4092,34 @@ public class MainActivity extends Activity {
             return;
         }
         pauseWakeListener();
-        // v6.0 route: Sabse best (Gemini dimag se) pehle jab key+net
-        // ho, fail ho to Google, phir Vosk offline. Ek fail ho to
-        // dusra usi baar (force flags), mic band kabhi nahi.
+        // v7.45 route: TinyASR pehla/default (offline Hindi),
+        // phir Google, phir Vosk, Gemini sabse aakhri backup.
+        // Ek fail ho to dusra usi baar, mic band kabhi nahi.
         String route;
-        if (forceVoskOnce) route = VoiceRoute.VOSK;
+        if (forceTinyOnce) route = VoiceRoute.TINY;
+        else if (forceVoskOnce) route = VoiceRoute.VOSK;
         else if (forceGoogleOnce) route = VoiceRoute.GOOGLE;
         else if (forceGeminiOnce) route = VoiceRoute.GEMINI;
         else if (!"hi-IN".equals(cmdLang()) && hasInternet() && googleAvail)
             route = VoiceRoute.GOOGLE; // dusri bhasha: Google sunega
         else route = VoiceRoute.decide(
-                prefs.getString("voice_method", "gemini"), hasInternet(),
-                googleAvail, VoskMic.modelReady(this), geminiAudioReady());
+                prefs.getString("voice_method", "tinyasr"), hasInternet(),
+                googleAvail, VoskMic.modelReady(this), geminiAudioReady(),
+                TinyAsrMic.ready(this));
         forceGoogleOnce = false; forceVoskOnce = false;
-        forceGeminiOnce = false;
+        forceGeminiOnce = false; forceTinyOnce = false;
+        if (VoiceRoute.TINY.equals(route)) {
+            if (TinyAsrMic.ready(this)) {
+                startTinyListening();
+                return;
+            }
+            // Pack abhi aa raha hai — peeche download, is baar
+            // Google/Vosk sunega, intezaar nahi.
+            TinyAsrMic.ensureModel(this, null);
+            tinyTriedOnce = true;
+            if (!fallbackListen()) startVoskListening();
+            return;
+        }
         if (VoiceRoute.GEMINI.equals(route)) {
             startGeminiListening();
             return;
@@ -4106,16 +4247,10 @@ public class MainActivity extends Activity {
                     return;
                 }
                 lastPartial = "";
-                // Google fail ho gaya (net/server/suna nahi): usi baar
-                // Vosk offline sunega — mic band nahi, dobara dabana
-                // nahi. Vosk pehle try ho chuka ho to loop nahi.
-                if (!voskTriedOnce && resumed
-                        && e != SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
-                    forceVoskOnce = true;
-                    setOrbState(1, "Phir se boliye Boss — offline sun rahi hoon 🎤");
-                    ui.postDelayed(() -> {
-                        if (resumed && !listening) startListeningInner();
-                    }, 400);
+                // Google fail: bacha hua raasta (Vosk, phir Gemini
+                // aakhir me) usi baar sunega — dobara dabana nahi.
+                if (e != SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS
+                        && fallbackListen()) {
                     return;
                 }
                 if (continuousListen && (e == SpeechRecognizer.ERROR_NO_MATCH
@@ -4211,9 +4346,8 @@ public class MainActivity extends Activity {
             armMicWatchdog(session);
         } catch (Throwable e) {
             listening = false;
-            if (!voskTriedOnce && resumed) {
-                forceVoskOnce = true;
-                ui.postDelayed(() -> { if (resumed && !listening) startListeningInner(); }, 400);
+            if (fallbackListen()) {
+                // bacha raasta sunega
             } else if (micRetryCount < 1 && resumed) {
                 micRetryCount++;
                 wakeReleased = false;
@@ -4348,6 +4482,17 @@ public class MainActivity extends Activity {
                 addMsg(false, "Photo nahi khichi Boss, koi baat nahi.", true);
             }
             pendingPhotoUri = null;
+            return;
+        }
+        if (code == REQ_VIDEO_TRIM) {
+            if (result == RESULT_OK && data != null
+                    && data.getData() != null) {
+                addMsg(false, "Video kaat rahi hoon Boss ✂…", true);
+                VideoEdit.trim(this, data.getData(), trimFromSec,
+                        trimToSec, msg -> addMsg(false, msg, true));
+            } else {
+                addMsg(false, "Video nahi chuna Boss, koi baat nahi.", true);
+            }
             return;
         }
         if (code == REQ_SYSTEM_VOICE) {
@@ -5441,12 +5586,29 @@ public class MainActivity extends Activity {
                     prefs.edit().putBoolean("confirm_before_send", on).apply();
                     toast(on ? "Bhejne se pehle poochegi ✉" : "Seedha bhej degi ✉");
                 });
-        toggleRow(adv, "🎤 Sunna: Vosk offline (sabse best)",
-                "Yahi model sunega — bina net, sabse sahi. "
-                        + "Model taiyaar na ho tabhi peeche se dusra "
-                        + "raasta chalega, mic band nahi hoga.",
-                true,
-                on -> toast("Vosk offline hi sunega Boss 🎤"));
+        final Button[] sunnaBtn = new Button[1];
+        sunnaBtn[0] = greenBtn("🎤 Sunna: " + sunnaLabel()
+                + " (badalne ke liye dabao)", v -> {
+            String cur = prefs.getString("voice_method", "tinyasr");
+            String next = "tinyasr".equals(cur) ? "google"
+                    : "google".equals(cur) ? "vosk" : "tinyasr";
+            prefs.edit().putString("voice_method", next).apply();
+            sunnaBtn[0].setText("🎤 Sunna: " + sunnaLabel()
+                    + " (badalne ke liye dabao)");
+            toast("Sunna: " + sunnaLabel() + " 🎤");
+            if ("tinyasr".equals(next) && !TinyAsrMic.ready(this))
+                TinyAsrMic.ensureModel(this, null);
+        });
+        adv.addView(sunnaBtn[0]);
+        toggleRow(adv, "🧠 Gemini sunna backup (sabse aakhir)",
+                "ON = TinyASR/Google/Vosk teeno fail hon tabhi Gemini "
+                        + "sunega. OFF = Gemini kabhi nahi sunega.",
+                prefs.getBoolean("gemini_backup", true),
+                on -> {
+                    prefs.edit().putBoolean("gemini_backup", on).apply();
+                    toast(on ? "Gemini backup ON (sabse aakhir) 🧠"
+                            : "Gemini sunna band Boss 🧠");
+                });
         final Button[] langBtn = new Button[1];
         langBtn[0] = greenBtn("🌐 Command bhasha: " + cmdLangLabel()
                 + " (badalne ke liye dabao)", v -> {
@@ -5493,6 +5655,64 @@ public class MainActivity extends Activity {
                             + "lagte hi chalu ho jayega 📢"
                             : "Ads band Boss 📢");
                 });
+        // 🧠 Yaad (v7.45): kai dino ki baat — pin karo to kabhi
+        // nahi hategi, 🗑 se bhula do. Naam/pasand/kaam/vaade
+        // baaton se khud save hote hain, "yaad hai?" par recall.
+        TextView memTitle = tv("🧠 Meri yaad (kai dino ki baat)", 16,
+                Color.WHITE, true);
+        memTitle.setPadding(0, dp(16), 0, dp(6));
+        adv.addView(memTitle);
+        java.util.List<String[]> memEntries = LongMemory.entries(
+                prefs.getString("long_memory_v1", ""));
+        if (memEntries.isEmpty()) {
+            TextView none = tv("Abhi kuch yaad nahi Boss. Boliye: "
+                    + "\"yaad rakho mera gaon Mau hai\" — phir kai din "
+                    + "baad bhi yaad rahega.", 13,
+                    Color.rgb(190, 210, 240), false);
+            none.setPadding(dp(4), 0, dp(4), dp(8));
+            adv.addView(none);
+        }
+        for (String[] e : memEntries) {
+            final String key = e[0];
+            final boolean pinned = "pin".equals(e[2]);
+            LinearLayout rowM = new LinearLayout(this);
+            rowM.setGravity(Gravity.CENTER_VERTICAL);
+            rowM.setPadding(dp(12), dp(8), dp(6), dp(8));
+            rowM.setBackground(glass(Color.argb(70, 35, 35, 95),
+                    Color.argb(60, 15, 30, 80), 14,
+                    Color.argb(110, 170, 140, 255)));
+            TextView ft = tv((pinned ? "📌 " : "") + e[1], 14,
+                    Color.WHITE, false);
+            rowM.addView(ft, new LinearLayout.LayoutParams(0, -2, 1f));
+            TextView pinBtn = tv(pinned ? "📌" : "📍", 17, Color.WHITE, true);
+            pinBtn.setPadding(dp(10), dp(6), dp(6), dp(6));
+            pinBtn.setContentDescription(pinned ? "Pin hatao" : "Pin karo");
+            pinBtn.setOnClickListener(v -> {
+                prefs.edit().putString("long_memory_v1",
+                        LongMemory.setPinned(
+                                prefs.getString("long_memory_v1", ""),
+                                key, !pinned)).apply();
+                toast(pinned ? "Pin hat gaya Boss" : "Pin ho gaya Boss 📌");
+                refreshSettingsPreserving();
+            });
+            rowM.addView(pinBtn);
+            TextView delBtn = tv("🗑", 17, Color.WHITE, true);
+            delBtn.setPadding(dp(6), dp(6), dp(10), dp(6));
+            delBtn.setContentDescription("Ye yaad bhula do");
+            delBtn.setOnClickListener(v -> {
+                prefs.edit().putString("long_memory_v1",
+                        LongMemory.removeFact(
+                                prefs.getString("long_memory_v1", ""),
+                                key)).apply();
+                toast("Bhula diya Boss 🗑");
+                refreshSettingsPreserving();
+            });
+            rowM.addView(delBtn);
+            LinearLayout.LayoutParams rmp =
+                    new LinearLayout.LayoutParams(-1, -2);
+            rmp.topMargin = dp(6);
+            adv.addView(rowM, rmp);
+        }
         adv.addView(greenBtn("🎤 Voice test — bolo, dikhaungi kya suna", v -> {
             settingsPanel.setVisibility(View.GONE);
             applyLiveBg();
@@ -6616,6 +6836,15 @@ public class MainActivity extends Activity {
         // Aam jaankari/kahani offline bhi mile (v7.7): dimag fail
         // ho to "samajh nahi aaya" ki jagah asal jawab.
         if (r.action.equals("UNKNOWN")) {
+            // Bina key/dimag ke bhi yaad ka jawab (v7.45).
+            try {
+                String rec = LongMemory.recall(
+                        prefs.getString("long_memory_v1", ""), raw);
+                if (!rec.isEmpty()
+                        && raw.toLowerCase(Locale.ROOT).matches(
+                            ".*\\b(kya|kaun|kab|kahan|yaad)\\b.*"))
+                    return "Yaad hai Boss — " + rec + ".";
+            } catch (Throwable ignored) {}
             try {
                 CommandParser.Result know = CommandParser
                         .knowledgeChat(CommandParser.normalize(raw));
@@ -6672,23 +6901,19 @@ public class MainActivity extends Activity {
         String[] all = {"gemini-3.5-flash-lite", "gemini-3.1-flash-lite",
                 "gemini-2.5-flash-lite", "gemini-2.5-flash"};
         String good = prefs == null ? "" : prefs.getString("gemini_model_ok", "");
-        if (good == null || good.isEmpty() || good.equals(all[0])) return all;
+        if (good == null || good.isEmpty() || good.equals(all[0])
+                || good.equals("gemini-2.5-flash")) return all;
         java.util.List<String> out = new java.util.ArrayList<>();
         out.add(good);
         for (String m : all) if (!m.equals(good)) out.add(m);
         return out.toArray(new String[0]);
     }
     private String[] strongGeminiModels() {
-        String[] all = {"gemini-2.5-flash", "gemini-3.5-flash-lite",
-                "gemini-3.1-flash-lite", "gemini-2.5-flash-lite"};
-        try {
-            String today = new SimpleDateFormat("yyyyMMdd",
-                    Locale.US).format(new Date());
-            if (today.equals(prefs.getString(
-                    "gemini_flash_limit_day", "")))
-                return new String[]{all[1], all[2], all[3], all[0]};
-        } catch (Throwable ignored) {}
-        return all;
+        // v7.45: 2.5 Flash retire reported — 3.5-flash-lite pehle,
+        // 2.5 sabse aakhir me sirf fallback.
+        String[] all = {"gemini-3.5-flash-lite", "gemini-3.1-flash-lite",
+                "gemini-2.5-flash-lite", "gemini-2.5-flash"};
+        return all; // 2.5 pehle se sabse aakhir hai
     }
     private void geminiModelWorked(String model) {
         try {
@@ -7298,6 +7523,27 @@ public class MainActivity extends Activity {
                                 : "Boss, screen par likhne wala box nahi mila. Pehle box par tap karein.",
                         true); }, 700);
                 return "Likh rahi hoon Boss…";
+            }
+            case "VIDEO_EDIT_INFO":
+                return "Boss, photo se video abhi nahi banta. Video "
+                        + "kaatna hai to bolo: video 5 se 20 second kaato.";
+            case "VIDEO_TRIM": {
+                try { trimFromSec = Integer.parseInt(r.arg); }
+                catch (Exception ignored) { trimFromSec = 0; }
+                try { trimToSec = Integer.parseInt(r.arg2); }
+                catch (Exception ignored) { trimToSec = 0; }
+                Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                pick.setType("video/*");
+                pick.addCategory(Intent.CATEGORY_OPENABLE);
+                try {
+                    startActivityForResult(pick, REQ_VIDEO_TRIM);
+                    return "Video chuno Boss, " + trimFromSec + " se "
+                            + (trimToSec > 0 ? trimToSec + " second"
+                                              : "aakhir")
+                            + " tak kaat dungi ✂";
+                } catch (Throwable t) {
+                    return "Video chunne wala nahi khula Boss.";
+                }
             }
             case "PHOTO_CAPTURE": return capturePhoto();
             case "SMS_READ": return readSms();

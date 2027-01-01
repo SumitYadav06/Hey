@@ -4,6 +4,12 @@ Sirf free/open-source license wali cheezein lagi hain.
 Kisi app ka reverse/copied code, assets, API key ya
 Firebase config nahi liya gaya.
 
+- **TinyASR** (dkaraush/tinyasr, Telegram) — Apache License 2.0.
+  Offline Hindi sunna (pehla raasta). Model pack
+  (hi-mr-ur, huggingface.co/TelegramMessenger/TinyASR) pehli
+  baar app me download hota hai, APK me bandha nahi hai.
+- **Silero VAD** — MIT License. TinyASR ke saath bolna
+  pehchanna, pack ke saath download hota hai.
 - **Vosk Android** (alphacep/vosk-android) — Apache License 2.0.
   Offline Hindi sunna + wake word.
 - **Vosk Hindi model** (vosk-model-small-hi-0.22) — Apache

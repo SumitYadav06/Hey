@@ -83,6 +83,16 @@ final class LongMemory {
                 .matcher(n);
         if (m.find() && m.group(1).length() <= 40)
             add(out, "kaam", "Boss " + clean(m.group(1)) + " kaam karte/padhte hain");
+        // Vaada/kaam: "mujhe kal video banana hai", "main exam dunga"
+        m = Pattern.compile("mujhe\\s+(.+?)\\s+(?:karna|banana|bhejna|padhna|seekhna)\\s+hai\\b")
+                .matcher(n);
+        if (m.find() && m.group(1).length() <= 60)
+            add(out, "vaada:" + keyOf(m.group(1)),
+                    "Boss ko " + clean(m.group(1)) + " karna hai");
+        m = Pattern.compile("mera\\s+(channel|youtube channel)\\s+(.+?)\\s+hai\\b")
+                .matcher(n);
+        if (m.find()) add(out, "channel",
+                "Boss ka channel " + clean(m.group(2)) + " hai");
         // Aane wala plan: "kal mujhe delhi jana hai", "parson exam hai"
         m = Pattern.compile("\\b(kal|parson|agle hafte|agle mahine)\\b\\s+(.+)").matcher(n);
         if (m.find() && n.matches(".*\\b(jana hai|aana hai|exam hai|interview hai|shaadi hai|kaam hai|milna hai)\\b.*"))
@@ -120,18 +130,59 @@ final class LongMemory {
         LinkedHashMap<String, String[]> map = parse(saved);
         for (String f : extractFacts(userText)) {
             String[] p = f.split("\t", 2);
-            if (p.length == 2) map.put(p[0], new String[]{p[1], String.valueOf(now)});
+            if (p.length == 2) {
+                String[] old = map.get(p[0]);
+                map.put(p[0], new String[]{p[1], String.valueOf(now),
+                        old != null && old.length > 2 ? old[2] : ""});
+            }
         }
         while (map.size() > MAX_FACTS) {
-            String first = map.keySet().iterator().next();
-            map.remove(first);
+            // Pin ki hui yaad sabse aakhir me hate.
+            String drop = null;
+            for (Map.Entry<String, String[]> e : map.entrySet())
+                if (!isPinned(e.getValue())) { drop = e.getKey(); break; }
+            if (drop == null) drop = map.keySet().iterator().next();
+            map.remove(drop);
         }
+        return serialize(map);
+    }
+
+    private static boolean isPinned(String[] v) {
+        return v != null && v.length > 2 && "pin".equals(v[2]);
+    }
+
+    private static String serialize(LinkedHashMap<String, String[]> map) {
         StringBuilder sb = new StringBuilder();
         for (Map.Entry<String, String[]> e : map.entrySet())
             sb.append(e.getKey()).append('\t')
               .append(e.getValue()[0].replace('\t', ' ').replace('\n', ' '))
-              .append('\t').append(e.getValue()[1]).append('\n');
+              .append('\t').append(e.getValue()[1])
+              .append('\t').append(isPinned(e.getValue()) ? "pin" : "")
+              .append('\n');
         return sb.toString();
+    }
+
+    /** Yaad ki list screen ke liye: har entry {key, fact, pin?}. */
+    static List<String[]> entries(String saved) {
+        List<String[]> out = new ArrayList<>();
+        for (Map.Entry<String, String[]> e : parse(saved).entrySet())
+            out.add(new String[]{e.getKey(), e.getValue()[0],
+                    isPinned(e.getValue()) ? "pin" : ""});
+        return out;
+    }
+
+    static String setPinned(String saved, String key, boolean pin) {
+        LinkedHashMap<String, String[]> map = parse(saved);
+        String[] v = map.get(key);
+        if (v != null) map.put(key, new String[]{v[0], v[1],
+                pin ? "pin" : ""});
+        return serialize(map);
+    }
+
+    static String removeFact(String saved, String key) {
+        LinkedHashMap<String, String[]> map = parse(saved);
+        map.remove(key);
+        return serialize(map);
     }
 
     private static LinkedHashMap<String, String[]> parse(String saved) {
@@ -140,9 +191,26 @@ final class LongMemory {
         for (String line : saved.split("\n")) {
             String[] p = line.split("\t", -1);
             if (p.length >= 2 && !p[0].isEmpty() && !p[1].isEmpty())
-                map.put(p[0], new String[]{p[1], p.length > 2 ? p[2] : "0"});
+                map.put(p[0], new String[]{p[1], p.length > 2 ? p[2] : "0",
+                        p.length > 3 ? p[3] : ""});
         }
         return map;
+    }
+
+    /** Bina dimag/key ke bhi yaad ka jawab: sawal se milta fact.
+     *  "mera gaon kya hai" -> wahi fact line. Na mile to "". */
+    static String recall(String saved, String query) {
+        Set<String> q = tokens(query);
+        if (q.isEmpty()) return "";
+        String best = "";
+        int bestHit = 0;
+        for (Map.Entry<String, String[]> e : parse(saved).entrySet()) {
+            Set<String> t = tokens(e.getValue()[0] + " " + e.getKey());
+            int hit = 0;
+            for (String w : q) if (t.contains(w)) hit++;
+            if (hit > bestHit) { bestHit = hit; best = e.getValue()[0]; }
+        }
+        return bestHit > 0 ? best : "";
     }
 
     static String factsText(String saved) {
@@ -171,10 +239,42 @@ final class LongMemory {
     static String contextFor(String saved, List<String[]> history,
                              String query, long now) {
         StringBuilder sb = new StringBuilder();
-        String facts = factsText(saved);
-        if (!facts.isEmpty())
+        // Pin ki hui + sawal se milti yaad pehle, baaki haal ki —
+        // poori list har baar prompt me nahi (tez jawab, v7.45).
+        Set<String> q0 = tokens(query);
+        List<String[]> pinned = new ArrayList<>(), relevant = new ArrayList<>(),
+                rest = new ArrayList<>();
+        for (Map.Entry<String, String[]> e : parse(saved).entrySet()) {
+            // Purana plan/vaada (3 din se zyada) dimag ko mat bhejo —
+            // "kal ka plan" mahino baad bhi kal nahi rahega.
+            if ((e.getKey().startsWith("plan:")
+                    || e.getKey().startsWith("vaada:"))
+                    && !isPinned(e.getValue())) {
+                long t = 0;
+                try { t = Long.parseLong(e.getValue()[1]); }
+                catch (Exception ignored) {}
+                if (t > 0 && now - t > 3L * 86400000L) continue;
+            }
+            if (isPinned(e.getValue())) pinned.add(e.getValue());
+            else {
+                Set<String> t = tokens(e.getValue()[0]);
+                boolean hit = false;
+                for (String w : q0) if (t.contains(w)) { hit = true; break; }
+                (hit ? relevant : rest).add(e.getValue());
+            }
+        }
+        StringBuilder facts = new StringBuilder();
+        int shown = 0;
+        for (List<String[]> group : Arrays.asList(pinned, relevant, rest)) {
+            for (String[] v : group) {
+                if (shown >= 25) break;
+                facts.append("• ").append(v[0]).append('\n');
+                shown++;
+            }
+        }
+        if (facts.length() > 0)
             sb.append("Boss ke baare me yaad rakhi baatein:\n")
-              .append(facts).append('\n');
+              .append(facts);
         Set<String> q = tokens(query);
         if (history != null && !q.isEmpty()) {
             // Score: kitne shabd mile; naya purane se thoda upar.
