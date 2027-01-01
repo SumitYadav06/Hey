@@ -1,0 +1,15 @@
+# Signing key kabhi repo me nahi
+*.keystore
+*.jks
+*.p12
+debug.keystore
+.github/heyshri.keystore.b64
+# Build output
+build/
+app/build/
+.gradle/
+*.apk
+local.properties
+# Build ke time aane wali binary cheezein
+app/libs/
+app/src/main/assets/vosk-model-small-hi-0.22.zip
