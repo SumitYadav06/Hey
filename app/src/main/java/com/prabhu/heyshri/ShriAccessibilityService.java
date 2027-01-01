@@ -558,6 +558,40 @@ public class ShriAccessibilityService extends AccessibilityService {
         }
     }
 
+    /** Kai sambhav label me se jo pehle mile wahi dabao
+     *  (v7.41 status/story flow: app ke label badalte rehte
+     *  hain — Updates/Status, pencil/Text status). Har label
+     *  clickText ke exact/word-boundary niyam se hi dabega,
+     *  andha contains kabhi nahi. */
+    public boolean clickAny(String... labels) {
+        if (labels == null) return false;
+        for (String l : labels)
+            if (l != null && !l.isEmpty() && clickText(l))
+                return true;
+        return false;
+    }
+
+    /** Screen par inme se koi label hai kya (dabana nahi,
+     *  sirf jaanch — "ho gaya" sach bolne ke liye). */
+    public boolean screenHasAny(String... labels) {
+        if (labels == null) return false;
+        Bag bag = new Bag();
+        try {
+            AccessibilityNodeInfo root = bag.add(getRootInActiveWindow());
+            if (root == null) return false;
+            for (AccessibilityNodeInfo n : bfs(root, bag, false, false)) {
+                if (!usable(n)) continue;
+                for (String part : labelParts(n))
+                    for (String l : labels)
+                        if (l != null && (part.equals(l)
+                                || wordBoundaryContains(part, l)))
+                            return true;
+            }
+            return false;
+        } catch (Throwable t) { return false; }
+        finally { bag.recycleAll(); }
+    }
+
     // ---------- generic screen agent (v7.11) ----------
     // List-fit nahi: screen par jo bhi dikhe, use padhkar goal
     // se fuzzy match karke tap/scroll karo. Naam badal jaye,

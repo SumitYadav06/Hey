@@ -1,4 +1,20 @@
-# Hey Shri — Free Hindi Voice Assistant (v7.40)
+# Hey Shri — Free Hindi Voice Assistant (v7.41)
+
+## v7.41 — live video wapas + robot polish + status/story
+- Background live video phir default ON (v7.36 me band kar
+  diya gaya tha, toggle bhi kaam nahi karta tha). Settings
+  > Live video background se band ho sakta hai. Video fail
+  ho to animated background + robot fallback.
+- Robot ke neeche chamakti platform ring + taare, home par
+  robot bada. Sunna/bolna/sochna ke rang/animation pehle jaise.
+- "Status lagao good morning" / "WhatsApp par status lagao"
+  / "Instagram story lagao <text>": editor kholkar text
+  likhegi, "laga dun?" poochhkar haan par hi bhejegi.
+  Photo status/story me gallery khulegi, photo khud chunna
+  hoga — galat photo kabhi nahi lagegi.
+- Screen agent ko profile search + status/story ke kadam
+  samjhaye gaye. Payment/password/OTP par pehle poochhna /
+  khud type karna wala niyam waisa hi hai.
 
 ## v7.40 — suraksha + sahi project structure
 - Signing key ab public repo me nahi hai. Build GitHub Secret

@@ -127,6 +127,49 @@ public class OrbView extends View {
         p.setShader(null);
         fill(Color.argb(85, 0, 0, 25));
         oval(cv, cx, top + 97f * u, 26f * u, 4.5f * u);
+        // v7.41 professional platform: robot ke neeche chamakti
+        // ring, haalat ke rang me dheere ghumti hui. Soya ho to
+        // sthir/dheemi, sunte/bolte tez aur chamak zyada.
+        {
+            float ringPulse = 1f + smooth * 0.10f
+                    + 0.03f * (float) Math.sin(t * 2.2);
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeCap(Paint.Cap.ROUND);
+            for (int i = 0; i < 2; i++) {
+                float rr = (30f - i * 6f) * u * ringPulse;
+                int col = pal[i % pal.length];
+                p.setColor(Color.argb(state == 0 ? 70 : 150 - i * 45,
+                        Color.red(col), Color.green(col),
+                        Color.blue(col)));
+                p.setStrokeWidth((2.6f - i * 0.8f) * u);
+                float start = (state == 0 ? 0f
+                        : t * (state == 1 ? 70f : state == 3 ? 110f : 45f)
+                                * (i == 0 ? 1f : -1f)) + i * 140f;
+                tmp.set(cx - rr, top + 97f * u - rr * 0.30f,
+                        cx + rr, top + 97f * u + rr * 0.30f);
+                cv.drawArc(tmp, start, 120f, false, p);
+                cv.drawArc(tmp, start + 200f, 70f, false, p);
+            }
+            // aas-paas chhote taare (jaga ho tabhi)
+            if (awake > 0.25f) {
+                p.setStyle(Paint.Style.FILL);
+                for (int i = 0; i < 8; i++) {
+                    double a = i * Math.PI / 4.0
+                            + Math.sin(t * 0.7 + i) * 0.25;
+                    float dist = (43f + 4f * (float) Math.sin(
+                            t * 1.8 + i * 1.3)) * u;
+                    float sx = cx + (float) Math.cos(a) * dist;
+                    float sy = top + 48f * u
+                            + (float) Math.sin(a) * dist * 0.92f;
+                    float tw = 0.5f + 0.5f * (float) Math.sin(
+                            t * 3f + i * 1.7f);
+                    p.setColor(Color.argb(
+                            (int) (awake * (60 + 150 * tw)),
+                            255, 240, 255));
+                    cv.drawCircle(sx, sy, (0.9f + tw) * u, p);
+                }
+            }
+        }
 
         // peeche chhote pankh (unique pehchan)
         float flap = (float) Math.sin(t * (state == 2 ? 9f : 3f))

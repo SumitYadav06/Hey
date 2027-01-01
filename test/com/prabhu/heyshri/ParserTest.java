@@ -2467,8 +2467,8 @@ public class ParserTest {
         check("ola book karo","OPEN_APP","com.olacabs.customer");
         check("train ticket book karo","OPEN_APP","cris.org.in.prs.ima");
         check("rahul ki story dekho","SCREEN_ACTION","rahul");
-        check("instagram par story lagao","OPEN_APP","com.instagram.android");
-        check("status lagao whatsapp par","OPEN_APP","com.whatsapp");
+        check("instagram par story lagao","STATUS_POST","instagram");
+        check("status lagao whatsapp par","STATUS_POST","whatsapp");
         check("gana sunna hai","SONG_ASK",null);
         check("cricket score batao","WEB_SEARCH","cricket score");
         check("match score kya hai","WEB_SEARCH","cricket score");
@@ -3536,6 +3536,17 @@ public class ParserTest {
                     + " rms=" + rmsOut + " bias=" + okBias
                     + " prompt=" + okPrompt); }
         }
+
+        // v7.41 status/story + compound profile
+        check("status lagao good morning","STATUS_POST","good morning");
+        check("whatsapp par status lagao","STATUS_POST","whatsapp");
+        check("status me jai shree ram likhkar lagao","STATUS_POST","jai shree ram");
+        check("good morning status par lagao","STATUS_POST","good morning");
+        check("instagram story lagao hello doston","STATUS_POST","hello doston");
+        check("meri photo status par lagao","STATUS_POST","photo");
+        check("instagram kholo aur modi ki profile search karke follow karo","INSTAGRAM_PROFILE","follow");
+        check("modi ki profile kholo aur video like karo","SCREEN_ACTION","like");
+        check("screen par updates dabao","CLICK_TEXT","updates");
 
         System.out.println("\nRESULT: "+pass+" passed, "+fail+" failed");
         if(fail>0) System.exit(1);

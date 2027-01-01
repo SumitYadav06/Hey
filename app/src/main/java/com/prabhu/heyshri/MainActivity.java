@@ -618,7 +618,7 @@ public class MainActivity extends Activity {
         FrameLayout root = new FrameLayout(this);
         rootView = root;
         animBg = new AnimatedBackgroundView(this);
-        animBg.setVisibility(View.VISIBLE); // v7.36 background me video nahi, naram rang
+        animBg.setVisibility(View.VISIBLE); // video ready hone tak / fail par fallback
         root.addView(animBg, new FrameLayout.LayoutParams(-1, -1));
         // Live video background (anime girl loop). VideoView sabse reliable hai —
         // TextureView race par kuch phones par sirf poster dikhta tha.
@@ -759,7 +759,7 @@ public class MainActivity extends Activity {
         homeRobot = new OrbView(this);
         homeRobot.setClickable(false);
         homeRobot.setFocusable(false);
-        col.addView(homeRobot, new LinearLayout.LayoutParams(-1, 0, 0.42f));
+        col.addView(homeRobot, new LinearLayout.LayoutParams(-1, 0, 0.55f));
 
         // 3 glass cards: Mausam | Aaj | Mood — title, badi line,
         // chhoti line. Screenshot jaisa, faltu text nahi.
@@ -833,7 +833,7 @@ public class MainActivity extends Activity {
         chatBox.setOrientation(LinearLayout.VERTICAL);
         chatBox.setPadding(0, dp(2), 0, dp(4));
         scroll.addView(chatBox);
-        LinearLayout.LayoutParams chatLp = new LinearLayout.LayoutParams(-1, 0, 0.82f);
+        LinearLayout.LayoutParams chatLp = new LinearLayout.LayoutParams(-1, 0, 0.70f);
         chatLp.topMargin = dp(8);
         col.addView(scroll, chatLp);
 
@@ -1736,7 +1736,11 @@ public class MainActivity extends Activity {
      *  bhool jao — Boss ko wahi video chahiye, canvas wali
      *  outline ladki nahi. Nayi key, default ON. */
     private boolean liveVideoOn() {
-        return false; // v7.36 background video band — saathi hi chalega
+        // v7.41: Boss ko background video wapas chahiye — nayi
+        // key, default ON. Settings toggle se band ho sakta hai.
+        // Video fail ho to animated bg + robot fallback hai.
+        return prefs == null
+                || prefs.getBoolean("live_video_bg_v741", true);
     }
 
     private void applyLiveBg() {
@@ -5521,12 +5525,11 @@ public class MainActivity extends Activity {
             toast("Boliye Boss 🎤 jaise: YouTube kholo");
             ui.post(() -> { if (resumed && !listening) startListening(); });
         }));
-        toggleRow(adv, "🎬 Live video background (band hai)", null, liveVideoOn(),
+        toggleRow(adv, "🎬 Live video background", null, liveVideoOn(),
                 on -> {
-                    prefs.edit().putBoolean("live_video_bg_v722", on).apply();
+                    prefs.edit().putBoolean("live_video_bg_v741", on).apply();
                     bgRetryCount = 0;
                     applyLiveBg();
-                    pauseBgVideo();
                     toast(on ? "Live video ON 🎬" : "Live video OFF");
                 });
         adv.addView(greenBtn((batteryOptOff() ? "✅ " : "🔋 ")
@@ -6177,7 +6180,7 @@ public class MainActivity extends Activity {
         String n = CommandParser.normalize(raw == null ? "" : raw);
         return n.matches("haan|ha|yes|ok|okay|theek hai|bhej do|bhej dun|"
                 + "haan bhej do|haan bhejo|bhejo|kar do|haan kar do|"
-                + "haan wahi|wahi|ji|ji haan|haan ji");
+                + "haan wahi|wahi|ji|ji haan|haan ji|haan laga do|laga do");
     }
     private boolean isNo(String raw) {
         String n = CommandParser.normalize(raw == null ? "" : raw);
@@ -6185,7 +6188,7 @@ public class MainActivity extends Activity {
         // hai — woh bhi match karega.
         return n.matches("nahi|na|no|mat bhejo|nahi mat bhejo|nahi bhejo|"
                 + "ruk jao|chhodo|band karo|rehne do|mat karo|"
-                + "nahi mat karo|nahi karna|nahi chahiye");
+                + "nahi mat karo|nahi karna|nahi chahiye|nahi mat lagao|mat lagao");
     }
 
     /** Khuli app ka context brain ko do (v5.7): Accessibility se
@@ -7447,6 +7450,7 @@ public class MainActivity extends Activity {
             case "INSTAGRAM_PROFILE": return instagramProfile(r.arg, r.arg2);
             case "FACEBOOK_PROFILE": return facebookProfile(r.arg, r.arg2);
             case "SCREEN_ACTION": return screenAction(r.arg, r.arg2, r.label);
+            case "STATUS_POST": return statusPost(r.arg, r.arg2, r.label);
             case "YOUTUBE_UNSUBSCRIBE": return youtubeUnsubscribe(r.arg, r.arg2);
             case "APP_MESSAGE": return appMessage(r.arg, r.arg2, r.label);
             case "WHATSAPP_CHAT": return whatsappMessage(r.arg, "", "");
@@ -9175,7 +9179,13 @@ public class MainActivity extends Activity {
                         + "kholo. Loading dikhe to SCROLL ki jagah ASK "
                         + "nahi, BACK bhi nahi — wahi screen par ruko "
                         + "matlab FAIL mat do, sabse surakshit kadam lo. "
-                        + "DONE sirf tab jab goal screen par saaf dikhe.",
+                        + "DONE sirf tab jab goal screen par saaf dikhe. "
+                        + "Udaharan: profile dhundhna ho to search "
+                        + "box me naam TYPE karke sahi result TAP "
+                        + "karo, naam match na ho to ASK. Status/"
+                        + "story lagana ho to Updates/Your story se "
+                        + "editor kholo, text TYPE karo, Send se "
+                        + "pehle ASK.",
                         prompt, 25000, true);
                 ui.post(() -> {
                     if (gen != turnGen) return;
@@ -10071,6 +10081,137 @@ public class MainActivity extends Activity {
      *  ya video khulega, phir wahi kaam screen dekhkar hoga.
      *  Naam na ho to khuli screen par hi hoga. Jawab sachha:
      *  button dabkar haalat badle tabhi "kar diya". */
+    /** WhatsApp status / Instagram story lagana (v7.41):
+     *  app kholo -> Updates/Story editor -> text likho ->
+     *  "laga dun?" poochho -> haan par hi Send dabao.
+     *  Photo ho to gallery kholkar ruk jao, photo Boss
+     *  khud chunega. Button na mile to sach bolo, jhootha
+     *  "laga diya" kabhi nahi. */
+    private String statusPost(String text, String app, String kind) {
+        boolean ig = "instagram".equals(app);
+        boolean photo = "photo".equals(kind);
+        String t = text == null ? "" : text.trim();
+        String appName = ig ? "Instagram" : "WhatsApp";
+        String what = ig ? "story" : "status";
+        if (!launchPackage(ig ? "com.instagram.android"
+                : "com.whatsapp,com.whatsapp.w4b"))
+            return "Boss, " + appName + " app phone mein nahi mili.";
+        if (ShriAccessibilityService.instance == null
+                && !accessibilityOn())
+            return "Boss, " + appName + " khol diya. " + needAccess();
+        if (!photo && t.isEmpty())
+            return "Boss, " + what + " me kya likhun? Poora boliye — "
+                    + "jaise: " + what + " lagao good morning";
+        final int gen = turnGen;
+        final long t0 = System.currentTimeMillis();
+        final int[] phase = {0};
+        final Runnable[] step = new Runnable[1];
+        step[0] = () -> {
+            if (gen != turnGen) return;
+            ShriAccessibilityService a =
+                    ShriAccessibilityService.instance;
+            if (a != null) {
+                try {
+                    if (phase[0] == 0) {
+                        // Editor tak pahuncho: WA Updates tab ->
+                        // pencil/Text status; IG Your story/Create.
+                        boolean tapped = ig
+                                ? a.clickAny("your story",
+                                        "add to story", "create",
+                                        "new story")
+                                : a.clickAny("updates", "status",
+                                        "अपडेट");
+                        if (tapped) {
+                            phase[0] = 1;
+                            ui.postDelayed(step[0], 700);
+                            return;
+                        }
+                    } else if (phase[0] == 1) {
+                        boolean tapped = photo
+                                ? a.clickAny("camera", "add status",
+                                        "my status", "gallery",
+                                        "your story")
+                                : ig ? a.clickAny("create mode",
+                                        "text", "aa", "create")
+                                : a.clickAny("text status",
+                                        "create a text status",
+                                        "add text status",
+                                        "my status", "add status");
+                        if (tapped) {
+                            if (photo) {
+                                addMsg(false, "Boss, " + what
+                                        + " ke liye photo chun lo — "
+                                        + "galat photo main nahi "
+                                        + "lagungi. Chunne ke baad "
+                                        + "Send daba do, ya bolo "
+                                        + "\"bhej do\".", true);
+                                return;
+                            }
+                            phase[0] = 2;
+                            ui.postDelayed(step[0], 700);
+                            return;
+                        }
+                        // Editor seedha khul gaya ho (likhne wala
+                        // box dikhe) to agla kadam type hai.
+                        if (a.screenHasAny("type a status",
+                                "add a caption", "type something"))
+                            phase[0] = 2;
+                    } else if (phase[0] == 2) {
+                        String[] pkgs = ig ? INSTAGRAM_PKGS
+                                : WHATSAPP_PKGS;
+                        if (a.typeText(t, pkgs)) {
+                            // Likh diya — bhejna Boss ki haan se.
+                            pendingFuzzyAction = () -> {
+                                ShriAccessibilityService a2 =
+                                        ShriAccessibilityService
+                                                .instance;
+                                boolean sent = a2 != null
+                                        && (a2.clickAny("send",
+                                                "your story",
+                                                "share",
+                                                "add to story",
+                                                "भेजें")
+                                            || a2.clickWhatsAppSend());
+                                addMsg(false, sent
+                                        ? "Ho gaya Boss ✅ "
+                                                + appName + " "
+                                                + what + " laga diya: "
+                                                + t
+                                        : "Boss, " + what
+                                                + " likha hai, Send "
+                                                + "button nahi mila — "
+                                                + "screen par Send "
+                                                + "daba do.", true);
+                            };
+                            pendingFuzzyLabel = what + " lagana";
+                            pendingFuzzyAt =
+                                    System.currentTimeMillis();
+                            addMsg(false, "Boss, " + what
+                                    + " me \"" + t + "\" likh diya. "
+                                    + "Laga dun? Haan ya nahi "
+                                    + "boliye.", true);
+                            showSuggestions("Haan, laga do",
+                                    "Nahi, mat lagao");
+                            listenAfterSpeak = true;
+                            return;
+                        }
+                    }
+                } catch (Throwable ignored) {}
+            }
+            if (System.currentTimeMillis() - t0 < 18000) {
+                ui.postDelayed(step[0], 350);
+                return;
+            }
+            addMsg(false, "Boss, " + appName + " khul gaya par "
+                    + what + " wala button nahi mila — screen "
+                    + "dekhkar " + (ig ? "Your story" : "Updates")
+                    + " dabana hoga. Dobara bolo to phir "
+                    + "koshish karungi.", true);
+        };
+        ui.postDelayed(step[0], 700);
+        return "Boss, " + appName + " " + what + " laga rahi hoon…";
+    }
+
     private String screenAction(String act, String app, String label) {
         String a = act == null ? "" : act.trim();
         String appKey = app == null ? "" : app.trim().toLowerCase(Locale.ROOT);

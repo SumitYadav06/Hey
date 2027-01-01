@@ -1928,6 +1928,7 @@ public final class CommandParser {
                             "STORAGE", "WEATHER", "JOKE", "SHAYARI", "RINGER", "SPEAKER",
                             "MESSAGE_ASK", "REMINDER", "REMINDER_ASK", "SEARCH_ASK",
                             "SCREEN_ACTION", "INSTAGRAM_PROFILE",
+                            "STATUS_POST", "SCREEN_AGENT", "CLICK_TEXT",
                             "FACEBOOK_PROFILE", "YOUTUBE_UNSUBSCRIBE", "YOUTUBE_CHANNEL",
                             "CALL_LOG", "CLOSE_ALL"));
                     boolean appInner = (lp.action.equals("OPEN_APP")
@@ -3576,15 +3577,59 @@ public final class CommandParser {
         return "";
     }
 
+    /** Status/story me likhna kya hai (v7.41):
+     *  "status lagao good morning" / "status me good morning
+     *  likhkar lagao" / "good morning status par lagao" /
+     *  "whatsapp par status lagao" (text khali). App ka naam aur
+     *  filler text me kabhi nahi ghusega. */
+    static String statusText(String s, String word) {
+        String[] pats = {
+            word + " (?:mein|me|par|pe) (.+?) "
+                    + "(?:likhkar|likh kar|likho) "
+                    + "(?:lagao|dalo|laga do|dal do|banao).*$",
+            word + " (?:lagao|dalo|laga do|dal do|banao|post karo)"
+                    + "[: ]+(.+)$",
+            "(.+?) " + word + " (?:par|pe|mein|me) "
+                    + "(?:lagao|dalo|laga do|dal do|banao).*$",
+        };
+        for (String p : pats) {
+            java.util.regex.Matcher m =
+                    java.util.regex.Pattern.compile(p).matcher(s);
+            if (!m.find()) continue;
+            String t = m.group(1).trim()
+                    .replaceAll("\\b(whatsapp|instagram|facebook|"
+                            + "par|pe|mein|me|karo|kar do|please|"
+                            + "boss|photo|tasveer|image)\\b", " ")
+                    .replaceAll("\\s+", " ").trim();
+            if (!t.isEmpty() && t.split(" ").length <= 12
+                    && !t.matches("lagao|dalo|banao|karo"))
+                return t;
+        }
+        return "";
+    }
+
     /** App ke andar ka exact kaam: Telegram channel/group, Instagram
      *  profile, WhatsApp chat, YouTube channel ka latest video.
      *  Naam "G18" jaisa chhota/number wala bhi chalega. Na mile to null. */
     private static Result appInnerCommand(String s) {
-        // Story/status lagana: wahi app kholo (v7.7)
-        if (hasWord(s, "story") && has(s, "lagao", "dalo", "banao"))
-            return openApp("instagram");
-        if (hasWord(s, "status") && has(s, "lagao", "dalo", "banao"))
-            return openApp("whatsapp");
+        // Story/status lagana (v7.41): sirf app kholkar nahi
+        // rukegi — text nikalo, editor kholo, likho, "laga dun?"
+        // poochhkar hi bhejo. Photo bola ho to gallery khulegi,
+        // photo Boss khud chunega (galat photo kabhi nahi).
+        if (hasWord(s, "story")
+                && has(s, "lagao", "dalo", "banao", "laga do",
+                        "dal do", "post karo"))
+            return r("STATUS_POST", statusText(s, "story"),
+                    "instagram",
+                    hasWord(s, "photo", "tasveer", "image")
+                            ? "photo" : "text");
+        if (hasWord(s, "status")
+                && has(s, "lagao", "dalo", "banao", "laga do",
+                        "dal do", "post karo"))
+            return r("STATUS_POST", statusText(s, "status"),
+                    "whatsapp",
+                    hasWord(s, "photo", "tasveer", "image")
+                            ? "photo" : "text");
         // Shopping app ke andar search (v7.7): "amazon par shoes
         // search karo" galat app me search kabhi nahi.
         for (String shop : new String[]{"amazon", "flipkart", "meesho",
