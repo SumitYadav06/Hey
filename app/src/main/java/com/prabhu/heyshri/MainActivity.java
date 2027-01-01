@@ -247,6 +247,7 @@ public class MainActivity extends Activity {
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
+        UpdateChecker.check(this);
         if (getIntent() != null && getIntent().getBooleanExtra("wake", false)
                 && InternalToken.trusted(this, getIntent())) {
             // Wake word se khule: lock screen ke upar dikho, screen jagao
