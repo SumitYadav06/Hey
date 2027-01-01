@@ -41,9 +41,9 @@ $BT/aapt2 compile --dir app/src/main/res -o build/res.zip
 # Repo me na ho to yahin se le lo (GitHub build).
 mkdir -p app/src/main/assets
 [ -f app/src/main/assets/vosk-model-small-hi-0.22.zip ] || curl -fsSL -o app/src/main/assets/vosk-model-small-hi-0.22.zip https://alphacephei.com/vosk/models/vosk-model-small-hi-0.22.zip
-$BT/aapt2 link -o build/unsigned.apk -I $AJAR --manifest app/src/main/AndroidManifest.xml \
+$BT/aapt2 link -o build/unsigned.apk -I $AJAR --manifest app/src/main/AndroidManifest.xml --rename-manifest-package com.prabhu.heyshri \
   -A app/src/main/assets \
-  --min-sdk-version 26 --target-sdk-version 34 --version-code 95 --version-name 7.39 \
+  --min-sdk-version 26 --target-sdk-version 34 --version-code 96 --version-name 7.40 \
   --java build/gen build/res.zip
 $JAVA_HOME/bin/javac -encoding UTF-8 -source 17 -target 17 -cp $AJAR:$VOSK_JAR:$JNA_JAR -d build/classes \
   $(find app/src/main/java build/gen -name '*.java')
