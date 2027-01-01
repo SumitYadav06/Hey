@@ -1,4 +1,13 @@
-# Hey Shri — Free Hindi Voice Assistant (v7.41)
+# Hey Shri — Free Hindi Voice Assistant (v7.43)
+
+## v7.43 — girl maximum visible, robot sirf floating
+- Home par robot hata diya — background girl/video poora
+  dikhega, face/body par kuch nahi. Robot sirf dusri apps
+  ke upar floating orb me, chhota aur premium animation.
+- Mausam/Aaj/Mood cards home se hate, chat chhota
+  translucent neeche, saare button chhote, call button
+  input ke bagal side me — neeche khaali space khatm.
+- UI neat-clean, simple — koi bhi use kar le.
 
 ## v7.41 — live video wapas + robot polish + status/story
 - Background live video phir default ON (v7.36 me band kar

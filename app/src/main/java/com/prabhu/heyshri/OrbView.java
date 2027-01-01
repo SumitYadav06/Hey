@@ -114,6 +114,10 @@ public class OrbView extends View {
                 : state == 2 ? (float) Math.sin(t * 5.4) * 2.5f
                 : (float) Math.sin(t * 2.4) * 1.4f;
         cv.save();
+        float breathe = 1f + (state == 0 ? 0.012f : 0.022f)
+                * (float) Math.sin(t * (state == 2 ? 5.4 : 2.2))
+                + smooth * 0.03f;
+        cv.scale(breathe, breathe, cx, top + 50f * u);
         cv.rotate(tilt, cx, top + 58f * u);
 
         // naram roshni + parchaai (3D gehraai)

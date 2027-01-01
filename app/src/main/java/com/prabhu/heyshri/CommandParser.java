@@ -1640,12 +1640,7 @@ public final class CommandParser {
             NOT_UNDERSTOOD_TURN =
             new java.util.concurrent.atomic.AtomicInteger();
     private static final String[] NOT_UNDERSTOOD = {
-        "Boss, samajh nahi aaya, phir se boliye.",
-        "Boss, ye samajh nahi aaya — ek baar phir boliye.",
-        "Boss, samajh nahi aaya, dobara boliye.",
-        "Boss, samajh nahi aaya, baat pakad nahi payi — phir se boliye.",
-        "Ye wala samajh nahi aaya Boss, ek baar aur boliye.",
-        "Boss, samajh nahi aaya, thoda saaf boliye.",
+        "Phir se boliye Boss?",
     };
     /** Kaam samajh na aaye to seedha yahi, har baar thoda alag.
      *  "YouTube kholo, gana kholo" jaise sujhaav kabhi nahi. */
@@ -2196,6 +2191,21 @@ public final class CommandParser {
                 return r("CONTACT_NUMBER", who);
         }
 
+        // "screen par hello likho" / "yahan hello type karo" /
+        // "hello type karo" — text beech me ho tab bhi type.
+        {
+            java.util.regex.Matcher tm = java.util.regex.Pattern.compile(
+                    "^(?:screen par|yahan|yaha|isme|is par|chat me|"
+                    + "message box me) (.+?) (?:likho|likh do|type karo|"
+                    + "type kar do)$").matcher(s);
+            if (tm.matches() && !tm.group(1).trim().isEmpty())
+                return r("TYPE_TEXT", tm.group(1).trim());
+            tm = java.util.regex.Pattern.compile(
+                    "^(.+?) (?:type karo|type kar do)$").matcher(s);
+            if (tm.matches() && !tm.group(1).trim().isEmpty()
+                    && !has(tm.group(1), "message", "sms", "whatsapp"))
+                return r("TYPE_TEXT", tm.group(1).trim());
+        }
         if (has(s, "ye likho", "screen par likho", "type karo", "likh do",
                 "kuch type karo", "message box me likho", "yahan likho",
                 "yaha likho", "chat me likho")) {
@@ -2412,6 +2422,12 @@ public final class CommandParser {
         if (has(s, "reply kya", "jawab kya", "is par kya likha", "isme kya likha",
                 "is message ka", "ye message", "screen par sawal"))
             return r("SCREEN_ASK", raw.trim());
+        if (has(s, "screen dekho", "screen dekhkar", "screen dekh kar",
+                        "dekhkar", "dekh kar")
+                && has(s, "dabao", "tap", "click", "likho", "type",
+                        "kholo", "chuno", "select", "on karo", "off karo",
+                        "like", "follow", "bhejo", "send"))
+            return r("SCREEN_AGENT", raw.trim());
         if (has(s, "screen padho", "screen par kya", "screen batao",
                 "ye padho", "yeh padho", "screen samjhao", "screen analyze",
                 "screen dekho", "kya likha hai"))

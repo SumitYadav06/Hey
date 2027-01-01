@@ -509,13 +509,13 @@ public final class ConversationBrain {
     public CommandParser.Result askWhoseChat() {
         pendingChannel = contextIsWhatsApp() ? "whatsapp" : pendingChannel;
         CommandParser.Result res = ask("CHAT_WHO",
-                "Boss, sahi suna nahi, phir se boliye — kiska message kholun?");
+                "Phir se boliye Boss?");
         remember("", res);
         return res;
     }
     public CommandParser.Result askRepeatCommand() {
         CommandParser.Result res = ask("REPEAT_CMD",
-                "Boss, sahi suna nahi, phir se boliye — kya karna hai?");
+                "Phir se boliye Boss?");
         remember("", res);
         return res;
     }
@@ -666,11 +666,9 @@ public final class ConversationBrain {
         if (VoiceFix.isGarbledFragment(raw)) {
             if (contextIsWhatsApp()) {
                 pendingChannel = "whatsapp";
-                return ask("CHAT_WHO", "Boss, sahi suna nahi, phir se "
-                        + "boliye — kiska message kholun?");
+                return ask("CHAT_WHO", "Phir se boliye Boss?");
             }
-            return ask("REPEAT_CMD", "Boss, sahi suna nahi, phir se "
-                    + "boliye — kya karna hai?");
+            return ask("REPEAT_CMD", "Phir se boliye Boss?");
         }
 
         // ---- bina pending ke follow-up ----
@@ -818,8 +816,7 @@ public final class ConversationBrain {
                 if (p.arg == null || p.arg.trim().isEmpty()) {
                     pendingChannel = contextIsWhatsApp()
                             ? "whatsapp" : pendingChannel;
-                    return ask("CHAT_WHO", "Boss, sahi suna nahi, phir "
-                            + "se boliye — kiska message kholun?");
+                    return ask("CHAT_WHO", "Phir se boliye Boss?");
                 }
                 if (contextIsWhatsApp())
                     return r("WHATSAPP_CHAT", p.arg.trim(), "", "");
@@ -971,8 +968,7 @@ public final class ConversationBrain {
                 if (who.isEmpty() || VoiceFix.isGarbledFragment(raw)
                         || who.matches("haan|ha|yes|ok|okay|theek"))
                     return reaskOrGiveUp("CHAT_WHO",
-                            "Boss, sahi suna nahi, phir se boliye — "
-                                    + "kiska message kholun?",
+                            "Phir se boliye Boss?",
                             "Boss, message wala kaam chhod diya. Naam "
                                     + "yaad aaye to bol dijiyega: Kanha ka "
                                     + "message open karo.");
@@ -985,8 +981,7 @@ public final class ConversationBrain {
             case "REPEAT_CMD": {
                 if (VoiceFix.isGarbledFragment(raw))
                     return reaskOrGiveUp("REPEAT_CMD",
-                            "Boss, sahi suna nahi, phir se boliye — "
-                                    + "kya karna hai?",
+                            "Phir se boliye Boss?",
                             "Boss, woh kaam chhod diya. Saaf bolkar "
                                     + "dobara try karein, jaise: WhatsApp kholo.");
                 clearPending();

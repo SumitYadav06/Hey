@@ -2636,8 +2636,11 @@ public class ShriAccessibilityService extends AccessibilityService {
                     n.getBoundsInScreen(r);
                     if (r.top < h * 0.45 || r.width() < w * 0.35) continue;
                     String l = label(n);
-                    if (l.contains("search") || l.contains("खोज")) continue;
-                    int score = r.top + r.width();
+                    // Search box aakhri raasta: koi aur box na ho
+                    // to wahi (explicit type bola hai), score kam.
+                    int penalty = (l.contains("search")
+                            || l.contains("खोज")) ? h : 0;
+                    int score = r.top + r.width() - penalty;
                     if (score > bestScore) { bestScore = score; target = n; }
                 }
                 if (target != null) {
@@ -2671,8 +2674,22 @@ public class ShriAccessibilityService extends AccessibilityService {
             b.putCharSequence(
                     AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,
                     merged);
-            return target.performAction(
-                    AccessibilityNodeInfo.ACTION_SET_TEXT, b);
+            if (target.performAction(
+                    AccessibilityNodeInfo.ACTION_SET_TEXT, b))
+                return true;
+            // Kuch apps SET_TEXT nahi maante — clipboard paste try.
+            try {
+                android.content.ClipboardManager cm =
+                        (android.content.ClipboardManager)
+                        getSystemService(CLIPBOARD_SERVICE);
+                if (cm != null) {
+                    cm.setPrimaryClip(android.content.ClipData
+                            .newPlainText("Hey Shri", text));
+                    return target.performAction(
+                            AccessibilityNodeInfo.ACTION_PASTE);
+                }
+            } catch (Throwable ignored) {}
+            return false;
         } catch (Throwable t) {
             return false;
         } finally {

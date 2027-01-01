@@ -278,7 +278,7 @@ public class OverlayService extends Service {
         statusPill.setGravity(Gravity.CENTER);
         statusPill.setSingleLine(true);
         statusPill.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        statusPill.setPadding(dp(14), dp(7), dp(14), dp(7));
+        statusPill.setPadding(dp(10), dp(5), dp(10), dp(5));
         GradientDrawable pill = new GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
                 new int[]{Color.argb(235, 18, 20, 58),
@@ -288,7 +288,7 @@ public class OverlayService extends Service {
         statusPill.setBackground(pill);
         statusPill.setVisibility(View.GONE);
         box.addView(statusPill, new LinearLayout.LayoutParams(
-                dp(202), LinearLayout.LayoutParams.WRAP_CONTENT));
+                dp(176), LinearLayout.LayoutParams.WRAP_CONTENT));
         statusDot = new android.view.View(this);
         GradientDrawable dotBg = new GradientDrawable();
         dotBg.setShape(GradientDrawable.OVAL);
@@ -301,7 +301,7 @@ public class OverlayService extends Service {
         box.addView(statusDot, dotLp);
 
         orb = new OrbView(this);
-        idleSize = dp(76);
+        idleSize = dp(62);
         LinearLayout.LayoutParams olp =
                 new LinearLayout.LayoutParams(idleSize, idleSize);
         olp.topMargin = dp(4);
@@ -468,7 +468,7 @@ public class OverlayService extends Service {
         orbBusy = true;
         if (orb != null) {
             LinearLayout.LayoutParams olp =
-                    new LinearLayout.LayoutParams(dp(96), dp(96));
+                    new LinearLayout.LayoutParams(dp(84), dp(84));
             olp.topMargin = dp(2);
             orb.setLayoutParams(olp);
         }
@@ -1199,7 +1199,7 @@ public class OverlayService extends Service {
         // app khulega, wahan saaf sawal + mic khud on hoga.
         if (VoiceFix.isPlaceholder(cmd)
                 || VoiceFix.isGarbledFragment(cmd)) {
-            setStatus("Sahi suna nahi Boss, phir se boliye");
+            setStatus("Phir se boliye Boss?");
             final int s1 = session;
             ui.post(() -> {
                 if (s1 == session) { shrink(false); openMain(cmd, false); }
@@ -1360,8 +1360,7 @@ public class OverlayService extends Service {
                 }
                 case "WEB_SEARCH": {
                     if (VoiceFix.isPlaceholder(r.arg))
-                        return "Boss, sahi suna nahi, phir se boliye — "
-                                + "kya search karun?";
+                        return "Phir se boliye Boss?";
                     Intent i = new Intent(Intent.ACTION_WEB_SEARCH);
                     i.putExtra(android.app.SearchManager.QUERY, r.arg);
                     i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);

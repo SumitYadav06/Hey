@@ -654,8 +654,8 @@ public class MainActivity extends Activity {
         // Dark gradient taaki greeting/cards/input saaf padhein
         View shade = new View(this);
         shade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{Color.argb(150, 4, 3, 22), Color.argb(35, 4, 3, 22),
-                        Color.argb(45, 4, 3, 22), Color.argb(185, 4, 3, 22)}));
+                new int[]{Color.argb(95, 4, 3, 22), Color.argb(0, 4, 3, 22),
+                        Color.argb(0, 4, 3, 22), Color.argb(120, 4, 3, 22)}));
         root.addView(shade, new FrameLayout.LayoutParams(-1, -1));
         // Listening/speaking glow overlay (cyan/pink)
         glowOverlay = new View(this);
@@ -669,21 +669,21 @@ public class MainActivity extends Activity {
 
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(dp(16), dp(10), dp(16), dp(2));
+        col.setPadding(dp(12), dp(6), dp(12), dp(6));
         root.addView(col, new FrameLayout.LayoutParams(-1, -1));
 
         // v7.29 Home: screenshot jaisa saaf layout, apna original
         // code — menu | gol logo + Hey Shri | bell.
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        TextView menuBtn = tv("☰", 20, Color.WHITE, true);
+        TextView menuBtn = tv("☰", 15, Color.WHITE, true);
         menuBtn.setGravity(Gravity.CENTER);
         menuBtn.setContentDescription("Menu");
         menuBtn.setBackground(glass(Color.argb(90, 25, 22, 70),
                 Color.argb(80, 12, 12, 45), 24,
                 Color.argb(150, 170, 150, 255)));
         menuBtn.setOnClickListener(v -> showMainMenu());
-        header.addView(menuBtn, new LinearLayout.LayoutParams(dp(46), dp(46)));
+        header.addView(menuBtn, new LinearLayout.LayoutParams(dp(36), dp(36)));
         View logoDot = new View(this);
         GradientDrawable logoBg = new GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
@@ -692,62 +692,62 @@ public class MainActivity extends Activity {
         logoBg.setShape(GradientDrawable.OVAL);
         logoDot.setBackground(logoBg);
         LinearLayout.LayoutParams logoLp =
-                new LinearLayout.LayoutParams(dp(36), dp(36));
-        logoLp.leftMargin = dp(14); logoLp.rightMargin = dp(10);
+                new LinearLayout.LayoutParams(dp(26), dp(26));
+        logoLp.leftMargin = dp(10); logoLp.rightMargin = dp(8);
         header.addView(logoDot, logoLp);
-        titleText = tv("Hey " + displayAssistantName(), 25, Color.WHITE, true);
+        titleText = tv("Hey " + displayAssistantName(), 19, Color.WHITE, true);
         titleText.setSingleLine(true);
         titleText.setEllipsize(android.text.TextUtils.TruncateAt.END);
         titleText.setMaxWidth(dp(190));
         header.addView(titleText);
         View spacer = new View(this);
         header.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1f));
-        TextView bell = tv("🔔", 19, Color.WHITE, true);
+        TextView bell = tv("🔔", 14, Color.WHITE, true);
         bell.setGravity(Gravity.CENTER);
         bell.setContentDescription("Notification");
         bell.setBackground(glass(Color.argb(90, 25, 22, 70),
                 Color.argb(80, 12, 12, 45), 24,
                 Color.argb(150, 170, 150, 255)));
         bell.setOnClickListener(v -> handle("notification padho"));
-        header.addView(bell, new LinearLayout.LayoutParams(dp(46), dp(46)));
+        header.addView(bell, new LinearLayout.LayoutParams(dp(36), dp(36)));
         col.addView(header);
 
         // Good evening, / Boss / Ready-Sun rahi + Energy card.
         LinearLayout greetRow = new LinearLayout(this);
         greetRow.setGravity(Gravity.CENTER_VERTICAL);
-        greetRow.setPadding(dp(2), dp(14), 0, dp(2));
+        greetRow.setPadding(dp(2), dp(6), 0, 0);
         LinearLayout greetCol = new LinearLayout(this);
         greetCol.setOrientation(LinearLayout.VERTICAL);
-        greetingText = tv(greeting(), 22, Color.WHITE, false);
+        greetingText = tv(greeting(), 15, Color.WHITE, false);
         greetingText.setIncludeFontPadding(false);
         greetCol.addView(greetingText);
-        TextView bossText = tv("Boss", 34, Color.WHITE, true);
+        TextView bossText = tv("Boss", 17, Color.WHITE, true);
         bossText.setIncludeFontPadding(false);
         greetCol.addView(bossText);
-        status = tv("Ready hoon Boss…", 15, Color.rgb(40, 220, 255), true);
+        status = tv("Ready hoon Boss…", 12, Color.rgb(40, 220, 255), true);
         status.setSingleLine(true);
         status.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        status.setPadding(0, dp(5), dp(8), 0);
+        status.setPadding(0, dp(1), dp(8), 0);
         // v7.37 status sirf likha hai, mic sirf call button hai.
         greetCol.addView(status);
         greetRow.addView(greetCol, new LinearLayout.LayoutParams(0, -2, 1f));
         LinearLayout energyCard = glassCard();
         energyCard.setGravity(Gravity.CENTER_VERTICAL);
-        energyCard.setPadding(dp(14), dp(10), dp(12), dp(10));
+        energyCard.setPadding(dp(9), dp(5), dp(9), dp(5));
         LinearLayout energyTop = new LinearLayout(this);
         energyTop.setGravity(Gravity.CENTER_VERTICAL);
-        energyTop.addView(tv("⚡", 20, Color.rgb(255, 190, 60), true));
-        energyText = tv("--%", 22, Color.WHITE, true);
+        energyTop.addView(tv("⚡", 13, Color.rgb(255, 190, 60), true));
+        energyText = tv("--%", 14, Color.WHITE, true);
         energyText.setPadding(dp(6), 0, 0, 0);
         energyTop.addView(energyText);
         energyCard.addView(energyTop);
-        TextView energySub = tv("Energy", 13,
+        TextView energySub = tv("Energy", 10,
                 Color.rgb(205, 220, 245), false);
-        energySub.setPadding(dp(28), dp(2), 0, 0);
+        energySub.setPadding(dp(18), 0, 0, 0);
         energyCard.addView(energySub);
         energyCard.setOnClickListener(v -> cardAction("battery kitni hai"));
         greetRow.addView(energyCard,
-                new LinearLayout.LayoutParams(dp(112), dp(82)));
+                new LinearLayout.LayoutParams(dp(72), dp(46)));
         col.addView(greetRow);
 
         // v7.37 face ke side wala mic hata diya — ghar par ek hi
@@ -756,10 +756,12 @@ public class MainActivity extends Activity {
         // v7.39 cat hata, poora unique robot ghar par bhi —
         // haalat ke hisaab se animation, tap call button se hi
         // (double mic nahi).
-        homeRobot = new OrbView(this);
-        homeRobot.setClickable(false);
-        homeRobot.setFocusable(false);
-        col.addView(homeRobot, new LinearLayout.LayoutParams(-1, 0, 0.95f)); // v7.42 robot bada, baggage nahi
+        // v7.43 robot home par NAHI — girl ka face/body poora
+        // dikhega. Robot sirf floating overlay (dusri apps ke
+        // upar) me aayega.
+        homeRobot = null;
+        View girlSpacer = new View(this);
+        col.addView(girlSpacer, new LinearLayout.LayoutParams(-1, 0, 1f));
 
         // 3 glass cards: Mausam | Aaj | Mood — title, badi line,
         // chhoti line. Screenshot jaisa, faltu text nahi.
@@ -825,16 +827,16 @@ public class MainActivity extends Activity {
         // chat — cards se alag apna glass panel, chipka hua nahi
         scroll = new ScrollView(this);
         scroll.setFillViewport(true);
-        scroll.setBackground(glass(Color.argb(105, 18, 14, 48),
-                Color.argb(95, 8, 8, 30), 22, Color.argb(90, 170, 140, 255)));
-        scroll.setPadding(dp(10), dp(6), dp(10), dp(6));
+        scroll.setBackground(glass(Color.argb(62, 18, 14, 48),
+                Color.argb(52, 8, 8, 30), 18, Color.argb(60, 170, 140, 255)));
+        scroll.setPadding(dp(8), dp(4), dp(8), dp(4));
         scroll.setClipToPadding(false);
         chatBox = new LinearLayout(this);
         chatBox.setOrientation(LinearLayout.VERTICAL);
         chatBox.setPadding(0, dp(2), 0, dp(4));
         scroll.addView(chatBox);
-        LinearLayout.LayoutParams chatLp = new LinearLayout.LayoutParams(-1, 0, 0.52f);
-        chatLp.topMargin = dp(8);
+        LinearLayout.LayoutParams chatLp = new LinearLayout.LayoutParams(-1, dp(148));
+        chatLp.topMargin = dp(4);
         col.addView(scroll, chatLp);
 
         // galat command par sujhaav chips (smart madad)
@@ -847,10 +849,8 @@ public class MainActivity extends Activity {
         suggScroll.setVisibility(View.GONE);
         suggestionScroll = suggScroll;
         col.addView(suggScroll);
-        LinearLayout.LayoutParams cardsLp =
-                new LinearLayout.LayoutParams(-1, -2);
-        cardsLp.topMargin = dp(10);
-        col.addView(cards, cardsLp);
+        // v7.43 Mausam/Aaj/Mood cards home se hate — girl
+        // maximum visible, UI neat-clean. Jaankari voice/menu se.
 
         // v6.1: bada Hindi model (offline sabse sahi sunna) ka bada
         // button pehli screen par saaf — download ho jaye to chhup
@@ -908,19 +908,20 @@ public class MainActivity extends Activity {
         // pill input + send (mic button nahi — sirf floating orb, v6.1)
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(0, dp(6), 0, dp(2));
+        row.setPadding(0, dp(5), 0, 0);
         // Sirf likhne ka box — bolna floating orb se hoga (v6.1).
         LinearLayout pill = new LinearLayout(this);
         pill.setGravity(Gravity.CENTER_VERTICAL);
         pill.setBackground(glass(Color.argb(110, 35, 35, 95), Color.argb(90, 15, 30, 80),
                 28, Color.argb(150, 170, 130, 255)));
-        pill.setPadding(dp(8), dp(4), dp(6), dp(4));
+        pill.setPadding(dp(6), dp(2), dp(4), dp(2));
         input = new EditText(this);
         input.setHint(displayAssistantName() + " se kuch bhi poochho…");
         input.setHintTextColor(Color.rgb(165, 185, 220));
         input.setTextColor(Color.WHITE);
         input.setBackgroundColor(Color.TRANSPARENT);
-        input.setPadding(dp(12), dp(10), dp(6), dp(10));
+        input.setTextSize(14);
+        input.setPadding(dp(10), dp(7), dp(4), dp(7));
         input.setSingleLine(true);
         input.setFilters(new android.text.InputFilter[]{
                 new android.text.InputFilter.LengthFilter(500)});
@@ -935,29 +936,27 @@ public class MainActivity extends Activity {
         pill.addView(input, new LinearLayout.LayoutParams(0, -2, 1f));
         row.addView(pill, new LinearLayout.LayoutParams(0, -2, 1f));
         Button send = new Button(this);
-        send.setText("➤"); send.setTextColor(Color.WHITE); send.setTextSize(18);
+        send.setText("➤"); send.setTextColor(Color.WHITE); send.setTextSize(15);
         send.setPadding(0, 0, 0, 0);
         send.setMinWidth(0); send.setMinHeight(0);
         send.setBackground(glass(Color.rgb(0, 150, 255), Color.rgb(70, 60, 230), 26,
                 Color.argb(200, 180, 230, 255)));
         send.setOnClickListener(v -> sendInput());
-        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(dp(50), dp(50));
-        sp.leftMargin = dp(8);
+        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(dp(40), dp(40));
+        sp.leftMargin = dp(6);
         row.addView(send, sp);
         col.addView(row);
 
-        // v7.36 ek hi mic: premium colorful call button
-        FrameLayout callBar = new FrameLayout(this);
+        // v7.43 call button side me chhota (input ke bagal),
+        // neeche khaali space khatm.
         callBtn = new CallButtonView(this);
-        callBtn.setElevation(dp(10));
+        callBtn.setElevation(dp(8));
+        callBtn.setContentDescription("Bolne ke liye dabaiye");
         callBtn.setOnClickListener(v -> onCallButtonTap());
-        FrameLayout.LayoutParams cbp =
-                new FrameLayout.LayoutParams(dp(76), dp(76));
-        cbp.gravity = Gravity.CENTER;
-        callBar.addView(callBtn, cbp);
-        LinearLayout.LayoutParams callBarLp =
-                new LinearLayout.LayoutParams(-1, dp(80));
-        col.addView(callBar, callBarLp);
+        LinearLayout.LayoutParams cbp =
+                new LinearLayout.LayoutParams(dp(44), dp(44));
+        cbp.leftMargin = dp(6);
+        row.addView(callBtn, cbp);
 
         homeEdgeGlow = new EdgeGlowView(this);
         homeEdgeGlow.setClickable(false);
@@ -2064,18 +2063,18 @@ public class MainActivity extends Activity {
     // ---------------- chat ----------------
     private TextView bubble(boolean user, String text) {
         TextView tv = new TextView(this);
-        tv.setText(text); tv.setTextSize(15); tv.setLineSpacing(0, 1.15f);
-        tv.setPadding(dp(15), dp(11), dp(15), dp(11));
-        tv.setMaxWidth(dp(300));
+        tv.setText(text); tv.setTextSize(13); tv.setLineSpacing(0, 1.15f);
+        tv.setPadding(dp(11), dp(7), dp(11), dp(7));
+        tv.setMaxWidth(dp(270));
         tv.setTextColor(Color.WHITE);
         tv.setBackground(user
-                ? glass(Color.argb(215, 0, 130, 220), Color.argb(215, 110, 50, 230), 19,
+                ? glass(Color.argb(185, 0, 130, 220), Color.argb(185, 110, 50, 230), 16,
                         Color.argb(170, 170, 225, 255))
-                : glass(Color.argb(185, 52, 36, 112), Color.argb(175, 18, 18, 58), 19,
+                : glass(Color.argb(150, 52, 36, 112), Color.argb(140, 18, 18, 58), 16,
                         Color.argb(130, 190, 140, 255)));
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, -2);
         p.gravity = user ? Gravity.END : Gravity.START;
-        p.topMargin = dp(7);
+        p.topMargin = dp(5);
         p.leftMargin = user ? dp(52) : 0;
         p.rightMargin = user ? 0 : dp(52);
         tv.setLayoutParams(p);
@@ -2097,7 +2096,7 @@ public class MainActivity extends Activity {
         if (replyBar != null) replyBar.setVisibility(View.GONE);
     }
 
-    /** Bubble swipe-right = reply, long-press = Reply/Copy/Delete
+    /** Bubble swipe-right = reply, long-press = seedha copy
      *  (v7.22). Chat hamesha save rehti hai, delete sirf bole par. */
     private void attachCopy(View bub, String text, boolean fromUser) {
         final String copyText = text;
@@ -2115,7 +2114,7 @@ public class MainActivity extends Activity {
                     case MotionEvent.ACTION_MOVE: {
                         float dx = ev.getRawX() - downX[0];
                         float dy = ev.getRawY() - downY[0];
-                        if (dx > dp(18) && dx > Math.abs(dy) * 1.6f) {
+                        if (dx > dp(12) && dx > Math.abs(dy) * 1.4f) {
                             swiping[0] = true;
                             if (scroll != null)
                                 scroll.requestDisallowInterceptTouchEvent(true);
@@ -2128,7 +2127,7 @@ public class MainActivity extends Activity {
                     case MotionEvent.ACTION_CANCEL: {
                         float dx = ev.getRawX() - downX[0];
                         v.animate().translationX(0).setDuration(140).start();
-                        if (swiping[0] && dx > dp(56)
+                        if (swiping[0] && dx > dp(40)
                                 && ev.getActionMasked()
                                     == MotionEvent.ACTION_UP) {
                             setReplyQuoteUi(copyText, fromUser);
@@ -2142,38 +2141,12 @@ public class MainActivity extends Activity {
         });
         bub.setOnLongClickListener(v -> {
             try {
-                new android.app.AlertDialog.Builder(this)
-                        .setItems(new String[]{"↩ Reply karo",
-                                        "📋 Copy karo",
-                                        "🗑️ Delete karo"},
-                                (d, which) -> {
-                            if (which == 0) {
-                                setReplyQuoteUi(copyText, fromUser);
-                            } else if (which == 1) {
-                                android.content.ClipboardManager cm =
-                                        (android.content.ClipboardManager)
-                                        getSystemService(
-                                                CLIPBOARD_SERVICE);
-                                cm.setPrimaryClip(
-                                        android.content.ClipData
-                                        .newPlainText("Hey Shri",
-                                                copyText));
-                                toast("Copy ho gaya Boss ✅");
-                            } else {
-                                if (chatBox != null)
-                                    chatBox.removeView(bub);
-                                for (int i = history.size() - 1;
-                                        i >= 0; i--) {
-                                    if (history.get(i)[1]
-                                            .equals(copyText)) {
-                                        history.remove(i);
-                                        break;
-                                    }
-                                }
-                                saveHistory();
-                                toast("Delete ho gaya Boss");
-                            }
-                        }).show();
+                android.content.ClipboardManager cm =
+                        (android.content.ClipboardManager)
+                        getSystemService(CLIPBOARD_SERVICE);
+                cm.setPrimaryClip(android.content.ClipData
+                        .newPlainText("Hey Shri", copyText));
+                toast("Copy ho gaya Boss ✅");
             } catch (Throwable ignored) {}
             return true;
         });
@@ -6863,7 +6836,7 @@ public class MainActivity extends Activity {
                             + "matlab nikalo, har baat ko naya alag command mat samjho.\n"
                             + "9. COMMAND me placeholder kabhi mat likho — asal naam/query "
                             + "pata na ho to COMMAND mat do, seedha sawal poochho: "
-                            + "'Boss, sahi suna nahi, phir se boliye — kiska message kholun?' "
+                            + "'Phir se boliye Boss?' "
                             + "WhatsApp khula ho aur baat garbled lage to bahar Google "
                             + "search kabhi mat karo, WhatsApp ke andar ki baat hi samjho.\n"
                             + "10. Kai kaam ek saath bole to sab jodkar ek COMMAND do "
@@ -7310,7 +7283,7 @@ public class MainActivity extends Activity {
             case "FIRST_ITEM": return firstItem(r.arg, r.arg2, r.label);
             case "TYPE_TEXT": {
                 if (ShriAccessibilityService.instance == null)
-                    return "Boss, screen par likhne ke liye Accessibility ON karein. Settings me button hai.";
+                    return needAccess();
                 if (!resumed) return ShriAccessibilityService.instance.typeText(r.arg)
                         ? "Likh diya Boss: " + r.arg
                         : "Boss, screen par likhne wala box nahi mila. Pehle box par tap karein.";
@@ -7525,8 +7498,7 @@ public class MainActivity extends Activity {
                 return "Awaaz settings khol di Boss.";
             case "WEB_SEARCH":
                 if (VoiceFix.isPlaceholder(r.arg))
-                    return "Boss, sahi suna nahi, phir se boliye — "
-                            + "kya search karun?";
+                    return "Phir se boliye Boss?";
                 return webSearch(r.arg);
             case "END_CALL": return endCall();
             case "ALARM_CANCEL": return cancelAlarmTimer(true);
@@ -7879,8 +7851,7 @@ public class MainActivity extends Activity {
             toast("Hey Shri ON karo Boss — phir kaam khud ho jayega");
             openAccessibilitySettings();
         }
-        return "Boss, Accessibility band hai — setting khol di hai. "
-                + "Hey Shri ON kar do, kaam khud poora kar dungi.";
+        return "Accessibility ON karo Boss, setting khol di hai.";
     }
 
     /** Service judte hi ruka kaam chalao (5 minute tak dekho). */
@@ -8606,7 +8577,7 @@ public class MainActivity extends Activity {
         try { delay = Long.parseLong(delayStr); }
         catch (Throwable t) { delay = 0; }
         if (delay < 5 || inner == null || inner.trim().isEmpty())
-            return "Boss, samajh nahi aaya, phir se boliye.";
+            return "Phir se boliye Boss?";
         long at = System.currentTimeMillis() + delay * 1000L;
         ScheduleReceiver.add(this, at, inner.trim());
         return "Theek hai Boss, " + label + " kar dungi: "
@@ -8689,9 +8660,9 @@ public class MainActivity extends Activity {
                     return;
                 }
             } catch (Throwable ignored) {}
-            ui.postDelayed(step[0], 600);
+            ui.postDelayed(step[0], 300);
         };
-        ui.postDelayed(step[0], 1200);
+        ui.postDelayed(step[0], 700);
         return "Boss, note laga rahi hoon…";
     }
 
@@ -9067,7 +9038,7 @@ public class MainActivity extends Activity {
             // hone do (max ~2.4s), phir kadam lo.
             String sig = ScreenAgentBrain.signature(
                     acc.currentPackage(), elements);
-            if (!sig.equals(lastSig[0]) && stableWaits[0] < 4
+            if (!sig.equals(lastSig[0]) && stableWaits[0] < 2
                     && stepNo[0] > 1) {
                 lastSig[0] = sig;
                 stableWaits[0]++;
@@ -9090,7 +9061,7 @@ public class MainActivity extends Activity {
                     && history.length() > 0) {
                 if (scrolls[0]++ < 20 && acc.scrollScreen(true)) {
                     sigHistory.clear();
-                    ui.postDelayed(step[0], 800);
+                    ui.postDelayed(step[0], 450);
                     return;
                 }
                 addMsg(false, "Boss, screen wahi atki hai, "
@@ -9126,7 +9097,7 @@ public class MainActivity extends Activity {
             }
             if (!brainOk) {
                 if (scrolls[0]++ < 40 && acc.scrollScreen(true)) {
-                    ui.postDelayed(step[0], 800);
+                    ui.postDelayed(step[0], 450);
                     return;
                 }
                 addMsg(false, "Boss, '" + target + "' nahi mila.", true);
@@ -9302,7 +9273,7 @@ public class MainActivity extends Activity {
                                         + "nahi hua.", true);
                                 return;
                             }
-                            ui.postDelayed(step[0], 800);
+                            ui.postDelayed(step[0], 450);
                             return;
                         }
                         if (up.startsWith("OPEN")) {
@@ -9350,7 +9321,7 @@ public class MainActivity extends Activity {
                                         + "phir bolo.", true);
                                 return;
                             }
-                            ui.postDelayed(step[0], 800);
+                            ui.postDelayed(step[0], 450);
                             return;
                         }
                         if (up.startsWith("BACK")) {
@@ -9363,7 +9334,7 @@ public class MainActivity extends Activity {
                             }
                             history.append("BACK\n");
                             a2.back();
-                            ui.postDelayed(step[0], 800);
+                            ui.postDelayed(step[0], 450);
                             return;
                         }
                         if (up.startsWith("DONE")) {
