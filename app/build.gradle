@@ -1,0 +1,64 @@
+plugins {
+    id "com.android.application"
+}
+
+android {
+    namespace "com.prabhu.heyshri"
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "com.prabhu.heyshri"
+        minSdk 26
+        targetSdk 34
+        versionCode 96
+        versionName "7.40"
+        ndk {
+            abiFilters "arm64-v8a", "armeabi-v7a"
+        }
+    }
+
+    // Signing key repo me kabhi nahi: GitHub Secret / local file se.
+    signingConfigs {
+        release {
+            def ks = System.getenv("KEYSTORE_PATH") ?: "../debug.keystore"
+            if (file(ks).exists()) {
+                storeFile file(ks)
+                storePassword System.getenv("KEYSTORE_PASS") ?: "android"
+                keyAlias System.getenv("KEY_ALIAS") ?: "androiddebugkey"
+                keyPassword System.getenv("KEY_PASS") ?: "android"
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+        debug {
+            signingConfig signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    sourceSets {
+        test {
+            java.srcDirs = ["../test"]
+        }
+    }
+
+    packaging {
+        jniLibs {
+            pickFirsts += ["lib/*/libjnidispatch.so", "lib/*/libvosk.so"]
+        }
+    }
+}
+
+dependencies {
+    implementation "com.alphacephei:vosk-android:0.3.47"
+    implementation "net.java.dev.jna:jna:5.13.0@aar"
+}
