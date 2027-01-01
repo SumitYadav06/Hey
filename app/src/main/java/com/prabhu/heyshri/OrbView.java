@@ -228,17 +228,17 @@ public class OrbView extends View {
                 new int[]{Color.rgb(255, 252, 255), pal[0], pal[1]},
                 new float[]{0f, 0.45f, 1f}, Shader.TileMode.CLAMP);
         p.setStyle(Paint.Style.FILL); p.setShader(bodyG);
-        rrect(cv, cx - 19f * u, top + 58f * u, cx + 19f * u,
-                top + 89f * u, 13f * u);
+        rrect(cv, cx - 21f * u, top + 56f * u, cx + 21f * u,
+                top + 90f * u, 14f * u);
         p.setShader(null);
         p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.8f * u);
         p.setColor(Color.argb(190, 255, 255, 255));
-        rrect(cv, cx - 19f * u, top + 58f * u, cx + 19f * u,
-                top + 89f * u, 13f * u);
+        rrect(cv, cx - 21f * u, top + 56f * u, cx + 21f * u,
+                top + 90f * u, 14f * u);
         // pet ki plate
         fill(Color.argb(235, 30, 25, 70));
-        rrect(cv, cx - 12.5f * u, top + 65f * u, cx + 12.5f * u,
-                top + 84f * u, 8f * u);
+        rrect(cv, cx - 14f * u, top + 64f * u, cx + 14f * u,
+                top + 85f * u, 8f * u);
         // seene ka core — dil ki tarah dhadakta
         float corePulse = 1f + smooth * 0.35f
                 + (state == 0 ? 0.05f : 0.12f) * (float) Math.sin(t * 4f);

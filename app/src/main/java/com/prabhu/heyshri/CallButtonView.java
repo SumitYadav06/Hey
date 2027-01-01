@@ -80,29 +80,31 @@ public class CallButtonView extends View {
         p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(r * 0.03f);
         p.setColor(Color.argb(220, 255, 255, 255));
         cv.drawCircle(cx, cy, r * 0.82f + pulse, p);
-        // safed phone (code se, emoji nahi)
-        float s = r * 0.42f;
+        // safed phone — sahi Material call shape, billi pose nahi
+        float s = r * 0.052f; // 24-unit icon scale
         cv.save();
-        cv.translate(cx, cy);
-        cv.rotate(state == 1 ? 135f + (float) Math.sin(t * 8f) * 5f : -8f);
+        cv.translate(cx - 12f * s, cy - 12f * s);
+        cv.scale(s, s);
+        if (state == 1) cv.rotate(135f, 12f, 12f);
         phone.reset();
-        phone.moveTo(-0.62f * s, -0.55f * s);
-        phone.cubicTo(-0.75f * s, -0.1f * s, -0.45f * s, 0.45f * s,
-                0.05f * s, 0.72f * s);
-        phone.cubicTo(0.35f * s, 0.88f * s, 0.62f * s, 0.82f * s,
-                0.72f * s, 0.55f * s);
-        phone.lineTo(0.78f * s, 0.28f * s);
-        phone.cubicTo(0.8f * s, 0.12f * s, 0.68f * s, 0.02f * s,
-                0.5f * s, -0.02f * s);
-        phone.lineTo(0.22f * s, -0.1f * s);
-        phone.cubicTo(0.02f * s, -0.3f * s, -0.12f * s, -0.48f * s,
-                -0.2f * s, -0.66f * s);
-        phone.cubicTo(-0.24f * s, -0.82f * s, -0.4f * s, -0.88f * s,
-                -0.55f * s, -0.8f * s);
+        phone.moveTo(6.62f, 10.79f);
+        phone.cubicTo(8.06f, 13.62f, 10.38f, 15.93f, 13.21f, 17.38f);
+        phone.lineTo(15.41f, 15.18f);
+        phone.cubicTo(15.68f, 14.91f, 16.08f, 14.82f, 16.43f, 14.94f);
+        phone.cubicTo(17.55f, 15.31f, 18.76f, 15.51f, 20f, 15.51f);
+        phone.cubicTo(20.55f, 15.51f, 21f, 15.96f, 21f, 16.51f);
+        phone.lineTo(21f, 20f);
+        phone.cubicTo(21f, 20.55f, 20.55f, 21f, 20f, 21f);
+        phone.cubicTo(10.61f, 21f, 3f, 13.39f, 3f, 4f);
+        phone.cubicTo(3f, 3.45f, 3.45f, 3f, 4f, 3f);
+        phone.lineTo(7.5f, 3f);
+        phone.cubicTo(8.05f, 3f, 8.5f, 3.45f, 8.5f, 4f);
+        phone.cubicTo(8.5f, 5.25f, 8.7f, 6.45f, 9.07f, 7.57f);
+        phone.cubicTo(9.18f, 7.92f, 9.1f, 8.31f, 8.82f, 8.59f);
         phone.close();
         p.setStyle(Paint.Style.FILL);
         p.setColor(Color.argb(70, 40, 0, 80));
-        cv.save(); cv.translate(0, r * 0.035f); cv.drawPath(phone, p);
+        cv.save(); cv.translate(0, 0.7f); cv.drawPath(phone, p);
         cv.restore();
         p.setColor(Color.WHITE);
         cv.drawPath(phone, p);

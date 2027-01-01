@@ -669,7 +669,7 @@ public class MainActivity extends Activity {
 
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(dp(16), dp(12), dp(16), dp(8));
+        col.setPadding(dp(16), dp(10), dp(16), dp(2));
         root.addView(col, new FrameLayout.LayoutParams(-1, -1));
 
         // v7.29 Home: screenshot jaisa saaf layout, apna original
@@ -759,7 +759,7 @@ public class MainActivity extends Activity {
         homeRobot = new OrbView(this);
         homeRobot.setClickable(false);
         homeRobot.setFocusable(false);
-        col.addView(homeRobot, new LinearLayout.LayoutParams(-1, 0, 0.55f));
+        col.addView(homeRobot, new LinearLayout.LayoutParams(-1, 0, 0.95f)); // v7.42 robot bada, baggage nahi
 
         // 3 glass cards: Mausam | Aaj | Mood — title, badi line,
         // chhoti line. Screenshot jaisa, faltu text nahi.
@@ -833,7 +833,7 @@ public class MainActivity extends Activity {
         chatBox.setOrientation(LinearLayout.VERTICAL);
         chatBox.setPadding(0, dp(2), 0, dp(4));
         scroll.addView(chatBox);
-        LinearLayout.LayoutParams chatLp = new LinearLayout.LayoutParams(-1, 0, 0.70f);
+        LinearLayout.LayoutParams chatLp = new LinearLayout.LayoutParams(-1, 0, 0.52f);
         chatLp.topMargin = dp(8);
         col.addView(scroll, chatLp);
 
@@ -908,7 +908,7 @@ public class MainActivity extends Activity {
         // pill input + send (mic button nahi — sirf floating orb, v6.1)
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(0, dp(8), 0, dp(6));
+        row.setPadding(0, dp(6), 0, dp(2));
         // Sirf likhne ka box — bolna floating orb se hoga (v6.1).
         LinearLayout pill = new LinearLayout(this);
         pill.setGravity(Gravity.CENTER_VERTICAL);
@@ -952,11 +952,11 @@ public class MainActivity extends Activity {
         callBtn.setElevation(dp(10));
         callBtn.setOnClickListener(v -> onCallButtonTap());
         FrameLayout.LayoutParams cbp =
-                new FrameLayout.LayoutParams(dp(84), dp(84));
+                new FrameLayout.LayoutParams(dp(76), dp(76));
         cbp.gravity = Gravity.CENTER;
         callBar.addView(callBtn, cbp);
         LinearLayout.LayoutParams callBarLp =
-                new LinearLayout.LayoutParams(-1, dp(92));
+                new LinearLayout.LayoutParams(-1, dp(80));
         col.addView(callBar, callBarLp);
 
         homeEdgeGlow = new EdgeGlowView(this);
