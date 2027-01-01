@@ -2127,10 +2127,35 @@ public class ParserTest {
                 && ShriAccessibilityService.isSavedLabel("saved")
                 && ShriAccessibilityService.isShareLabel("share")
                 && ShriAccessibilityService.isCommentLabel("comments")
-                && ShriAccessibilityService.decideScreenState(true,true)==2
+                && ShriAccessibilityService.decideScreenState(true,true)==1
                 && ShriAccessibilityService.decideScreenState(false,true)==1) {
             pass++; System.out.println("PASS  [v7.5 screen-label] saare roop");
         } else { fail++; System.out.println("FAIL  [v7.5 screen-label]"); }
+
+        // ===== v7.44 mic/like fix =====
+        check("instagram open karo aur rahul123 ko reel like karo",
+                "SCREEN_ACTION","reel_like|instagram|rahul123");
+        check("instagram open karo aur priya.sharma ko reel like karo",
+                "SCREEN_ACTION","reel_like|instagram|priya.sharma");
+        check(VoiceFix.correct("इंस्टाग्राम ओपन करो और rahul123 को रील लाइक करो"),
+                "SCREEN_ACTION","reel_like|instagram|rahul123");
+        check(VoiceFix.correct("instagaram kholo"), "OPEN_APP", "instagram");
+        if (!ShriAccessibilityService.isUnlikeLabel("liked by rahul and others")
+                && ShriAccessibilityService.isUnlikeLabel("liked")
+                && ShriAccessibilityService.isUnlikeLabel("unlike")
+                && !ShriAccessibilityService.isSavedLabel("saved by rahul")
+                && VoiceRoute.decide("offline", true, true, true, true)
+                        .equals(VoiceRoute.VOSK)
+                && VoiceRoute.decide("google", true, true, true, true)
+                        .equals(VoiceRoute.GOOGLE)
+                && VoiceRoute.decide("gemini", true, true, true, true)
+                        .equals(VoiceRoute.GEMINI)
+                && VoiceRoute.decide("gemini", false, false, true, false)
+                        .equals(VoiceRoute.VOSK)
+                && VoiceFix.correct("rahul123 ko like karo")
+                        .contains("rahul123")) {
+            pass++; System.out.println("PASS  [v7.44 mic-like] saboot/route/naam");
+        } else { fail++; System.out.println("FAIL  [v7.44 mic-like]"); }
 
         // ===== v7.5 sawal: jawab dimag se, search kabhi nahi =====
         check("kya tumne sex kiya hai","CHAT","Boss");

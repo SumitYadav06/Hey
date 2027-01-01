@@ -1455,7 +1455,7 @@ public class ShriAccessibilityService extends AccessibilityService {
         String p = part.trim();
         return p.equals("unlike") || p.startsWith("unlike ")
                 || p.startsWith("remove like")
-                || p.equals("liked") || p.startsWith("liked ")
+                || p.equals("liked")
                 || p.equals("पसंद हटाएं") || p.equals("लाइक हटाएं");
     }
     static boolean isDislikeLabel(String part) {
@@ -1471,7 +1471,7 @@ public class ShriAccessibilityService extends AccessibilityService {
         String p = part.trim();
         return p.equals("undislike") || p.startsWith("undislike ")
                 || p.startsWith("remove dislike")
-                || p.equals("disliked") || p.startsWith("disliked ");
+                || p.equals("disliked");
     }
     static boolean isSaveLabel(String part) {
         if (part == null) return false;
@@ -1484,7 +1484,7 @@ public class ShriAccessibilityService extends AccessibilityService {
     static boolean isSavedLabel(String part) {
         if (part == null) return false;
         String p = part.trim();
-        return p.equals("saved") || p.startsWith("saved ")
+        return p.equals("saved")
                 || p.startsWith("remove from saved")
                 || p.startsWith("unsave")
                 || p.equals("सेव किया गया");
@@ -1509,9 +1509,23 @@ public class ShriAccessibilityService extends AccessibilityService {
      *  (1) baad me — pehle se like hai to dobara dabakar unlike
      *  kabhi nahi hoga. */
     static int decideScreenState(boolean doneBtn, boolean doBtn) {
-        if (doneBtn) return 2;
+        // v7.44: dabane wala button dikh raha hai to wahi sach hai.
+        // Feed me ek post liked + dusra unliked ho to purana
+        // done-pehle wala niyam "pehle se like hai" jhooth bolta tha.
         if (doBtn) return 1;
+        if (doneBtn) return 2;
         return 0;
+    }
+    /** Like-state ka saboot sirf asal button se: clickable/checkable
+     *  node, ya chhota exact label wala chhota node. "Liked by X"
+     *  jaisa lamba text kabhi saboot nahi (v7.44 screenshot). */
+    private boolean stateNodeOk(AccessibilityNodeInfo n, String part) {
+        if (n.isClickable() || n.isCheckable()) return true;
+        if (part.length() > 8) return false;
+        Rect r = new Rect(); n.getBoundsInScreen(r);
+        int w = getResources().getDisplayMetrics().widthPixels;
+        return r.width() > 0 && r.width() <= w / 4
+                && r.height() > 0 && r.height() <= w / 4;
     }
 
     /** Profile par chauda Following/Requested button dabao
@@ -1587,6 +1601,7 @@ public class ShriAccessibilityService extends AccessibilityService {
             for (AccessibilityNodeInfo n : bfs(root, bag, false, false)) {
                 if (!usable(n) || n.isEditable()) continue;
                 for (String part : labelParts(n)) {
+                    if (!stateNodeOk(n, part)) continue;
                     if (kind.equals("like")) {
                         if (isUnlikeLabel(part)) done = true;
                         else if (isLikeLabel(part)) {

@@ -3548,9 +3548,11 @@ public class MainActivity extends Activity {
      *  ke andar, popup nahi), net na ho/Google fail to Vosk offline.
      *  "offline" = Vosk pehle. Purana "google"=best, "app"=offline. */
     private String listeningText() {
-        // Model ka naam screen par nahi (v6.9) — saaf text.
-        return continuousListen ? "Boliye Boss, sun rahi hoon…"
-                : "Sun rahi hoon Boss… boliye 🎤";
+        // v7.44: kaun sun raha hai chhota sa dikhe.
+        String who = micRouteLabel == null || micRouteLabel.isEmpty()
+                ? "" : " (" + micRouteLabel + ")";
+        return (continuousListen ? "Boliye Boss, sun rahi hoon…"
+                : "Sun rahi hoon Boss… boliye 🎤") + who;
     }
     /** Voice test ka natija: kaun suna + suna/samjha saaf dikhe. */
     private String voiceTestText(String heard, String fixed) {
@@ -3737,13 +3739,13 @@ public class MainActivity extends Activity {
                 // ho to Vosk — dobara dabana nahi padega.
                 if (!googleTriedOnce && resumed) {
                     forceGoogleOnce = true;
-                    setOrbState(1, "Sun rahi hoon Boss… boliye 🎤");
+                    setOrbState(1, "Phir se boliye Boss — Google se sun rahi hoon 🎤");
                     ui.postDelayed(() -> {
                         if (resumed && !listening) startListeningInner();
                     }, 350);
                 } else if (!voskTriedOnce && resumed) {
                     forceVoskOnce = true;
-                    setOrbState(1, "Sun rahi hoon Boss… boliye 🎤");
+                    setOrbState(1, "Phir se boliye Boss — offline sun rahi hoon 🎤");
                     ui.postDelayed(() -> {
                         if (resumed && !listening) startListeningInner();
                     }, 350);
@@ -4110,7 +4112,7 @@ public class MainActivity extends Activity {
                 if (!voskTriedOnce && resumed
                         && e != SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
                     forceVoskOnce = true;
-                    setOrbState(1, "Sun rahi hoon Boss… boliye 🎤");
+                    setOrbState(1, "Phir se boliye Boss — offline sun rahi hoon 🎤");
                     ui.postDelayed(() -> {
                         if (resumed && !listening) startListeningInner();
                     }, 400);

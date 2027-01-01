@@ -1,4 +1,11 @@
-# Hey Shri — Free Hindi Voice Assistant (v7.43)
+# Hey Shri — Free Hindi Voice Assistant (v7.44)
+
+## v7.44 — mic + like fix
+- "Liked by ..." text ko pehle-se-like nahi samjhegi; like ka
+  saboot sirf asal button se. Dabane wala button dikhe to wahi dabega.
+- Mic: chuni setting ka samman, kaun sun raha hai status me
+  dikhega, fallback par "Phir se boliye" saaf bolegi.
+  Hindi+Hinglish dono sunegi, ID/username wala naam bigdega nahi.
 
 ## v7.43 — girl maximum visible, robot sirf floating
 - Home par robot hata diya — background girl/video poora

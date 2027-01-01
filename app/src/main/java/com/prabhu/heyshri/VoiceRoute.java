@@ -41,6 +41,14 @@ final class VoiceRoute {
         // nahi chahiye. Net ho to sabse sahi sunna pehle:
         // Gemini audio (key ho to), phir Google Hindi.
         // Net na ho tabhi Vosk offline. Wake shabd Vosk se hi.
+        // v7.44: user ki chuni setting ka samman — pehle method
+        // ignore hota tha, offline chuna ho tab bhi Gemini/Google
+        // chalta tha aur fail par user ko pata hi nahi chalta tha.
+        String m = method == null ? "" : method.trim().toLowerCase();
+        if (m.equals("app") || m.equals("offline") || m.equals("vosk"))
+            return VOSK;
+        if (m.equals("google"))
+            return (online && googleAvailable) ? GOOGLE : VOSK;
         if (online && geminiReady) return GEMINI;
         if (online && googleAvailable) return GOOGLE;
         return VOSK;
@@ -48,6 +56,10 @@ final class VoiceRoute {
 
     /** Screen par model ka naam nahi dikhega (v6.9) — saaf rakho. */
     static String label(String route) {
+        // v7.44: kaun sun raha hai saaf dikhe, fallback chhupa na rahe.
+        if (GOOGLE.equals(route)) return "Google se sun rahi hoon";
+        if (GEMINI.equals(route)) return "Dimag se sun rahi hoon";
+        if (VOSK.equals(route)) return "Offline sun rahi hoon";
         return "";
     }
 
@@ -55,7 +67,11 @@ final class VoiceRoute {
      *  English me type kar deta tha, wahi galat type ki ek wajah. */
     static String[] additionalLanguages(String lang) {
         String l = (lang == null || lang.isEmpty()) ? "hi-IN" : lang;
-        return new String[]{l}; // v7.36 sirf Hindi — en-IN Hinglish ko English bana deta tha
+        // v7.44: Hindi pehle, English dusra — "instagram open karo
+        // aur <id> ko reel like karo" jaise Hinglish naam/ID sirf
+        // Hindi me Devanagari ban kar bigad jate the.
+        return l.equals("en-IN") ? new String[]{l}
+                : new String[]{l, "en-IN"};
     }
 
     /** Ek raasta fail ho to dusra — mic band kabhi nahi.

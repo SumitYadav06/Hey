@@ -118,7 +118,7 @@ public final class VoiceFix {
             "story", "highlight", "profile", "search karo", "kholo",
             "chalao", "bhejo", "band karo", "scroll karo", "like karo",
             "message bhejo", "call karo", "gana chalao", "Papa", "Mummy",
-            "Kanha", "Modi ji", "BJP", "Sumit Yadav", "a1mau",
+            "Kanha", "Modi ji", "BJP", "Sumit Yadav",
             "Bank of India", "Bank of Baroda", "incognito", "screenshot",
             "notification", "mausam", "alarm", "reminder", "torch",
             "volume", "brightness", "settings", "camera", "gallery"
@@ -167,6 +167,12 @@ public final class VoiceFix {
                 {"पापा", "papa"}, {"मम्मी", "mummy"},
                 {"बीजेपी", "bjp"}, {"सर्च", "search"},
                 {"आईडी", "id"}, {"प्रोफाइल", "profile"},
+                {"इंस्टा", "instagram"}, {"इन्स्टा", "instagram"},
+                {"लाइक", "like"}, {"रील", "reel"}, {"ओपन", "open"},
+                {"फॉलो", "follow"}, {"स्टेटस", "status"},
+                {"instagaram", "instagram"}, {"instgram", "instagram"},
+                {"insta gram", "instagram"}, {"watsapp", "whatsapp"},
+                {"whats aap", "whatsapp"}, {"yutub", "youtube"},
         };
         for (String[] x : p) DEV_FIX.put(x[0], x[1]);
     }
@@ -223,6 +229,10 @@ public final class VoiceFix {
                     "modi", "bjp", "instagram", "follow", "reel"));
 
     private static String fixWord(String w) {
+        // ID/username wala token (ank, @, _, .) kabhi mat badlo —
+        // user har baar alag ID test karta hai, naam bigadna hi
+        // "galat profile" ki jad hai (v7.44).
+        if (w.matches(".*[0-9@_.].*")) return w;
         if (PROTECTED.contains(w)) return w;
         for (String v : VOCAB) if (v.equals(w)) return w;
         // Jude hue shabd: "youtubekholo" -> "youtube kholo"
