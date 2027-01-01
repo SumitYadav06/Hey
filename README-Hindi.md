@@ -1,4 +1,16 @@
-# Hey Shri — Free Hindi Voice Assistant (v7.17)
+# Hey Shri — Free Hindi Voice Assistant (v7.40)
+
+## v7.40 — suraksha + sahi project structure
+- Signing key ab public repo me nahi hai. Build GitHub Secret
+  `HEYSHRI_KEYSTORE_B64` se sign hota hai; secret na ho to
+  build ki key alag hogi aur update install nahi hoga
+  (purana app hata kar naya install karna padega).
+- UpdateChecker ab source code me hai, build ke time
+  workflow se ghusaya nahi jata.
+- Android Studio/Gradle project files jud gayi
+  (settings.gradle, app/build.gradle) — Studio se khul sakta hai.
+- Purani HeyShri-source.zip dobara upload mat karo,
+  usse ye fix revert ho jayenge.
 
 ## v7.17 — video editor, call robot, SSML, simple settings
 - "Video editor kholo", "CapCut kholo aur Glitch effect
@@ -47,7 +59,7 @@
 - Naye user ki pehli screen: 4 step saaf (permission, orb,
   bada model optional, free Gemini key) — bina key ke bhi basic
   kaam chalega.
-- Update system: app khulne par GitHub (SumitYadav06/hey-siri)
+- Update system: app khulne par GitHub (SumitYadav06/Hey)
   ke sabse latest release se check hoga. Purana version kitna
   bhi purana ho, seedha sabse latest APK download hoga, beech
   wala nahi. Ek tap me download + install, key/settings/model
