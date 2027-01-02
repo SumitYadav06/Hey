@@ -1,4 +1,20 @@
-# Hey Shri — Free Hindi Voice Assistant (v7.47)
+# Hey Shri — Free Hindi Voice Assistant (v7.48)
+
+## v7.48 — phone-agent, compound pakka, mic button
+- "Instagram open karo aur meri profile ki 1 reel story par
+  lagao" poora chalega: profile verify, pehli reel, Share,
+  Add to story — har kadam screen dekh kar. "Ho gaya" sirf
+  asal confirm par, atke to sach kahan atka.
+- Phone-agent loop: koi bhi command — screenshot +
+  accessibility tree Gemini ko, ek kadam tap/type/scroll,
+  phir screen dekh kar verify, agla kadam. Video editing,
+  profile, setting sab isi se. Payment/password/OTP par
+  ruk kar poochhegi, baaki khud karegi. Kadam gin kar status.
+- Orb/home mic: chup hote hi ~1.2s me command khud chalega
+  (TinyASR atka rehne wala bug fix), bolte time status dikhega
+  "chup hote hi chalega". Orb tap = baat khatm, cancel nahi.
+- Chat bada (kandhe tak, face saaf), mic button alag —
+  bolkar text type hoga, send khud dabao. Call side me hi.
 
 ## v7.47 — pura check, Groq hata, call smart
 - Groq poora hataya (key box, dimag route, label sab).

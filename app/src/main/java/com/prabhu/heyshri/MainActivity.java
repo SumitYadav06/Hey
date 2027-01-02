@@ -138,6 +138,7 @@ public class MainActivity extends Activity {
     private volatile int weatherSeq = 0;
     private volatile boolean weatherInFlight = false;
     private boolean lastInputTyped = false;
+    private boolean dictationMode = false; // mic = bolkar type (v7.48)
     private boolean pendingMicStart = false, pendingWakeStart = false;
     /** Kaam ke beech permission missing: Allow milte hi yahi kaam
      *  khud poora hoga, dobara bolna nahi padega (v4.9). */
@@ -868,7 +869,14 @@ public class MainActivity extends Activity {
         chatBox.setOrientation(LinearLayout.VERTICAL);
         chatBox.setPadding(0, dp(2), 0, dp(4));
         scroll.addView(chatBox);
-        LinearLayout.LayoutParams chatLp = new LinearLayout.LayoutParams(-1, dp(216));
+        // v7.48 chat bada: kandhe tak upar (~40% screen),
+        // face saaf rahega, chat zyada dikhega.
+        int scrDp = (int) (getResources().getDisplayMetrics().heightPixels
+                / getResources().getDisplayMetrics().density);
+        int chatH = Math.max(dp(300), Math.min(dp(440),
+                dp((int) (scrDp * 0.40f))));
+        LinearLayout.LayoutParams chatLp =
+                new LinearLayout.LayoutParams(-1, chatH);
         chatLp.topMargin = dp(8);
         col.addView(scroll, chatLp);
 
@@ -968,6 +976,30 @@ public class MainActivity extends Activity {
             if (has) scroll.postDelayed(() -> scroll.fullScroll(View.FOCUS_DOWN), 250);
         });
         pill.addView(input, new LinearLayout.LayoutParams(0, -2, 1f));
+        // v7.48 mic button alag: bolkar text type hoga (Muse
+        // app jaisa type + mic + send + call). Command nahi
+        // chalega, likha jayega — send Boss khud dabayega.
+        Button micBtn = new Button(this);
+        micBtn.setText("🎤"); micBtn.setTextSize(17);
+        micBtn.setPadding(0, 0, 0, 0);
+        micBtn.setMinWidth(0); micBtn.setMinHeight(0);
+        micBtn.setBackground(glass(Color.argb(90, 60, 60, 140),
+                Color.argb(70, 30, 30, 90), 22,
+                Color.argb(140, 170, 200, 255)));
+        micBtn.setContentDescription("Bolkar likho");
+        micBtn.setOnClickListener(v -> {
+            if (listening && (TinyAsrMic.finishNow("main")
+                    || GeminiAudioMic.finishNow("main"))) {
+                setOrbState(3, "Likh rahi hoon Boss… ✍️");
+                return;
+            }
+            if (listening) { stopListeningByTap(); return; }
+            dictationMode = true;
+            stopSpeaking();
+            setOrbState(1, "Boliye Boss, likh rahi hoon 🎤 chup hote hi likh jayega");
+            startListening();
+        });
+        pill.addView(micBtn, new LinearLayout.LayoutParams(dp(46), dp(46)));
         row.addView(pill, new LinearLayout.LayoutParams(0, -2, 1f));
         Button send = new Button(this);
         send.setText("➤"); send.setTextColor(Color.WHITE); send.setTextSize(19);
@@ -1905,8 +1937,9 @@ public class MainActivity extends Activity {
                 stopListeningByTap();
                 return;
             }
+            dictationMode = false;
             stopSpeaking();
-            setOrbState(1, "Sun rahi hoon…");
+            setOrbState(1, "Sun rahi hoon Boss 🎤 chup hote hi chalega");
             startListening();
         } catch (Throwable t) {
             startListening();
@@ -1922,6 +1955,7 @@ public class MainActivity extends Activity {
             continuousListen = false;
             conversationActive = false;
             listenAfterSpeak = false;
+            dictationMode = false;
             lastPartial = "";
             cancelPartialDeliver();
             if (micWatchdog != null) ui.removeCallbacks(micWatchdog);
@@ -3351,6 +3385,18 @@ public class MainActivity extends Activity {
             lastPartial = "";
             continuousListen = false;
             String fixed = VoiceFix.correct(heard);
+            if (dictationMode) {
+                dictationMode = false;
+                lastInputTyped = true;
+                if (input != null) {
+                    String cur = input.getText().toString().trim();
+                    input.setText(cur.isEmpty() ? fixed
+                            : cur + " " + fixed);
+                    input.setSelection(input.getText().length());
+                }
+                setOrbState(0, "Likh diya Boss ✍️ send dabao");
+                return;
+            }
             setOrbState(3, VoiceFix.sunaLabel(heard, fixed));
             if (voiceTestMode) {
                 voiceTestMode = false;
@@ -3377,8 +3423,8 @@ public class MainActivity extends Activity {
         // v7.44: kaun sun raha hai chhota sa dikhe.
         String who = micRouteLabel == null || micRouteLabel.isEmpty()
                 ? "" : " (" + micRouteLabel + ")";
-        return (continuousListen ? "Boliye Boss, sun rahi hoon…"
-                : "Sun rahi hoon Boss… boliye 🎤") + who;
+        return (continuousListen ? "Boliye Boss, sun rahi hoon 🎤 chup hote hi chalega"
+                : "Sun rahi hoon Boss 🎤 boliye, chup hote hi chalega") + who;
     }
     /** Voice test ka natija: kaun suna + suna/samjha saaf dikhe. */
     private String voiceTestText(String heard, String fixed) {
@@ -3473,8 +3519,8 @@ public class MainActivity extends Activity {
         i.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
         i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5);
         i.putExtra(RecognizerIntent.EXTRA_PROMPT, "Boliye Boss… 🎤");
-        i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 2000L);
-        i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1600L);
+        i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1300L);
+        i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1100L);
         i.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, getPackageName());
         micRouteLabel = VoiceRoute.label(VoiceRoute.GOOGLE);
         systemVoicePending = true;
@@ -3505,6 +3551,18 @@ public class MainActivity extends Activity {
         continuousListen = false;
         silentRounds = 0;
         lastPartial = "";
+        if (dictationMode) {
+            dictationMode = false;
+            lastInputTyped = true;
+            if (input != null) {
+                String cur = input.getText().toString().trim();
+                input.setText(cur.isEmpty() ? best : cur + " " + best);
+                input.setSelection(input.getText().length());
+                input.requestFocus();
+            }
+            setOrbState(0, "Likh diya Boss ✍️ send dabao");
+            return true;
+        }
         lastInputTyped = false;
         // Type kiya draft voice result se na ude.
         String draft = input == null ? "" : input.getText().toString();
@@ -4150,8 +4208,8 @@ public class MainActivity extends Activity {
         // Silence timeout lamba: beech me rukne par command na kate.
         // Minimum length CHHOTA rakho — 9000ms par bahut phones
         // result hi nahi dete / NO_MATCH de dete hain.
-        i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 2000L);
-        i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1600L);
+        i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1300L);
+        i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1100L);
         i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 700L);
         SilentMic.mute(this); // sirf start-beep ke ~400ms ke liye mute
         try {
@@ -6639,7 +6697,10 @@ public class MainActivity extends Activity {
                 + "unfollow|subscribe|like|comment|band karo|"
                 + "chalu karo|dikhao|download|delete|clear|"
                 + "zoom|rotate|record|bada karo|chhota karo|"
-                + "full screen|scroll)\\b.*");
+                + "full screen|scroll|edit|trim|cut|kaato|export|"
+                + "upload|post|search|type|paste|copy|filter|"
+                + "effect|speed|slow|fast|mute|unmute|"
+                + "brightness|volume)\\b.*");
     }
 
     /** Dimag fail ho to offline jawab — chup kabhi nahi. */
@@ -8719,86 +8780,122 @@ public class MainActivity extends Activity {
         return "Boss, note laga rahi hoon…";
     }
 
-    /** Apni reel story par (v7.15): profile -> reel -> share
-     *  -> Add to story. Kadam-dar-kadam, confirm par hi ho gaya. */
+    /** Apni reel story par (v7.15, v7.48 poora compound):
+     *  Instagram -> meri profile (verify) -> Reels tab -> pehli
+     *  reel -> Share -> Add to story -> editor Share. Har kadam
+     *  screen dekh kar, "ho gaya" sirf asal confirm par; atke to
+     *  sach batao kahan atka. */
     private String reelToStory() {
         if (ShriAccessibilityService.instance == null)
             return needAccess();
-        ownProfile("instagram");
         final int gen = turnGen;
-        final long t0 = System.currentTimeMillis();
-        final int[] phase = {0};
-        final long[] lastTap = {0};
-        final Runnable[] step = new Runnable[1];
-        step[0] = () -> {
+        ownProfile("instagram", () -> {
             if (gen != turnGen) return;
-            ShriAccessibilityService acc =
-                    ShriAccessibilityService.instance;
-            long now = System.currentTimeMillis();
-            if (acc == null || now - t0 > 35000) {
-                addMsg(false, "Boss, reel story par nahi lag "
-                        + "payi. Phir bolo, dobara karungi.", true);
-                return;
-            }
-            String screen = "";
-            try { screen = acc.readScreen().toLowerCase(
-                    Locale.ROOT); } catch (Throwable ignored) {}
-            if (phase[0] >= 3 && (screen.contains("your story")
-                    || screen.contains("added to story")
-                    || screen.contains("story me jud"))) {
-                addMsg(false, "Ho gaya Boss ✅ reel story par "
-                        + "lag gayi.", true);
-                return;
-            }
-            if (now - lastTap[0] < 1600) {
-                ui.postDelayed(step[0], 500);
-                return;
-            }
-            try {
-                if (phase[0] == 0) {
-                    if ("com.instagram.android".equals(
-                            acc.currentPackage())
-                            && now - t0 > 1800) {
-                        acc.clickText("Reels");
-                        phase[0] = 1; lastTap[0] = now;
-                    }
-                } else if (phase[0] == 1) {
-                    if (acc.clickReelItem(true) > 0) {
-                        phase[0] = 2; lastTap[0] = now;
-                    } else if (now - t0 > 14000) phase[0] = 9;
-                } else if (phase[0] == 2) {
-                    if (acc.clickText("Share")
-                            || acc.tapFuzzy("share",
-                                    "reel share") >= 0) {
-                        phase[0] = 3; lastTap[0] = now;
-                    } else if (now - t0 > 20000) phase[0] = 9;
-                } else if (phase[0] == 3) {
-                    if (acc.clickText("Add to story")
-                            || acc.clickText("Add reel to story")
-                            || acc.clickText("Your story")) {
-                        phase[0] = 4; lastTap[0] = now;
-                    } else if (now - lastTap[0] > 6000
-                            && now - t0 > 26000) {
-                        addMsg(false, "Boss, share khul gaya, "
-                                + "'Add to story' nahi mila.", true);
-                        return;
-                    }
-                } else if (phase[0] == 4) {
-                    if (now - lastTap[0] > 4000) {
-                        addMsg(false, "Boss, reel story par "
-                                + "bhej di, dekh lo.", true);
-                        return;
-                    }
-                } else {
-                    addMsg(false, screenAgent("meri reel share "
-                            + "karke add to story dabao"), true);
+            addMsg(false, "Profile khul gayi Boss, ab pehli reel "
+                    + "story par laga rahi hoon…", false);
+            final long t0 = System.currentTimeMillis();
+            final int[] phase = {0};
+            final long[] phaseAt = {t0};
+            final Runnable[] step = new Runnable[1];
+            step[0] = () -> {
+                if (gen != turnGen) return;
+                ShriAccessibilityService acc =
+                        ShriAccessibilityService.instance;
+                long now = System.currentTimeMillis();
+                if (acc == null || now - t0 > 45000) {
+                    addMsg(false, "Boss, reel story par nahi lag "
+                            + "payi (kadam " + (phase[0] + 1)
+                            + " par atki). Phir bolo, dobara "
+                            + "karungi.", true);
                     return;
                 }
-            } catch (Throwable ignored) {}
+                String screen = "";
+                try { screen = acc.readScreen().toLowerCase(
+                        Locale.ROOT); } catch (Throwable ignored) {}
+                boolean sheetGone = !screen.contains("add to story")
+                        && !screen.contains("add reel to story");
+                if (phase[0] >= 4 && (screen.contains(
+                        "added to your story")
+                        || screen.contains("added to story")
+                        || (phase[0] >= 5 && sheetGone
+                            && now - phaseAt[0] > 2500
+                            && onOwnProfileScreen(acc)))) {
+                    addMsg(false, "Ho gaya Boss ✅ reel story par "
+                            + "lag gayi.", true);
+                    return;
+                }
+                try {
+                    if (phase[0] == 0) {
+                        // Reels tab, phir grid ki pehli reel.
+                        int r = acc.clickReelItem(true);
+                        if (r == 1) { phase[0] = 1; phaseAt[0] = now; }
+                        else if (now - phaseAt[0] > 12000) {
+                            addMsg(false, "Boss, profile par reel "
+                                    + "nahi mili. Reel hai to phir "
+                                    + "bolo.", true);
+                            return;
+                        }
+                    } else if (phase[0] == 1) {
+                        // Reel khuli? Like/Share button dikhe tabhi.
+                        if (acc.screenButtonState("like") != 0
+                                || acc.screenHasAny("share",
+                                        "comment")) {
+                            if (acc.clickAny("Share", "शेयर")) {
+                                phase[0] = 2; phaseAt[0] = now;
+                            } else if (now - phaseAt[0] > 8000) {
+                                addMsg(false, "Boss, reel khul "
+                                        + "gayi par Share button "
+                                        + "nahi mila.", true);
+                                return;
+                            }
+                        } else if (now - phaseAt[0] > 8000) {
+                            // Reel player nahi khula — grid par
+                            // dobara pehli reel try karo ek baar.
+                            phase[0] = 0; phaseAt[0] = now;
+                        }
+                    } else if (phase[0] == 2) {
+                        if (acc.clickAny("Add to story",
+                                "Add reel to story",
+                                "Your story")) {
+                            phase[0] = 3; phaseAt[0] = now;
+                        } else if (now - phaseAt[0] > 10000) {
+                            addMsg(false, "Boss, share khul gaya, "
+                                    + "'Add to story' nahi mila.",
+                                    true);
+                            return;
+                        }
+                    } else if (phase[0] == 3) {
+                        // Story editor: Share/Your story dabao.
+                        if (now - phaseAt[0] > 1200
+                                && acc.clickAny("Your story",
+                                        "Share to story",
+                                        "Share")) {
+                            phase[0] = 4; phaseAt[0] = now;
+                        } else if (now - phaseAt[0] > 9000) {
+                            // Editor hi nahi aaya matlab seedha
+                            // jud gaya hoga — verify phase me jao.
+                            phase[0] = 5; phaseAt[0] = now;
+                        }
+                    } else if (phase[0] == 4) {
+                        if (now - phaseAt[0] > 6000) {
+                            phase[0] = 5; phaseAt[0] = now;
+                        }
+                    } else {
+                        if (now - phaseAt[0] > 6000) {
+                            addMsg(false, "Boss, reel story par "
+                                    + "bhej di hai par screen par "
+                                    + "confirm nahi dikha — story "
+                                    + "dekh lo.", true);
+                            return;
+                        }
+                    }
+                } catch (Throwable ignored) {}
+                ui.postDelayed(step[0], 550);
+            };
             ui.postDelayed(step[0], 600);
-        };
-        ui.postDelayed(step[0], 1200);
-        return "Boss, reel story par laga rahi hoon…";
+        }, false);
+        return "Kar rahi hoon Boss… Instagram, profile, reel, "
+                + "story — ek-ek kadam dekh kar.";
     }
 
     /** Video editor (v7.17 video): editor kholo, phir screen
@@ -9052,6 +9149,60 @@ public class MainActivity extends Activity {
         return "Kar rahi hoon Boss…";
     }
 
+    /** Phone-agent dimag niyam (v7.48): screenshot + tree dekh
+     *  kar ek kadam, verify, agla kadam — Muse browser jaisa,
+     *  par poora phone. Payment/password/OTP par rukegi. */
+    private static final String AGENT_SYSTEM =
+"Tum phone screen agent ho, browser chalane "
+                        + "jaisa tareeka: pehle snapshot padho, socho "
+                        + "screen par kya hai, phir sirf EK agla kadam "
+                        + "chuno, kadam ke baad nayi screen milegi. "
+                        + "Jawab sirf ek line, inme se ek format me:\n"
+                        + "TAP <number>\nSCROLL\nTYPE <text>\nBACK\n"
+                        + "OPEN <app ka naam>\n"
+                        + "DONE <Boss ko chhota jawab>\n"
+                        + "ASK <Boss se sawal>\nFAIL <wajah>\n"
+                        + "Niyam: [tap]=dabane wala, [likho]=type box, "
+                        + "[text]=sirf padhne wala, [scroll]=scroll "
+                        + "hissa. @x,y screen par jagah hai (0,0 upar-"
+                        + "baayein, 100,100 neeche-daayein). [on]=chalu, "
+                        + "[chuna]=selected, [focus]=likhne ko taiyaar, "
+                        + "[band]=disabled, use mat dabao. Ek naam ke "
+                        + "kai hisse hon to goal/jagah se sahi chuno, "
+                        + "shak ho to ASK. Number sirf list se lo. "
+                        + "Likhna ho to "
+                        + "pehle [likho] box TAP karo, agle kadam me "
+                        + "TYPE karo. Cheez na dikhe to SCROLL karke "
+                        + "dhundho, dusri app chahiye to OPEN. Goal "
+                        + "pura screen par dikhe tabhi DONE. Pichhle "
+                        + "kadam ka natija snapshot me dekhkar hi agla "
+                        + "kadam lo, wahi fail kadam dobara mat lo. "
+                        + "Payment/"
+                        + "delete/send/allow par ASK. Password/OTP/PIN "
+                        + "kabhi type mat karo — ASK. Andaza mat lagao. "
+                        + "Pehle poora snapshot padhkar plan banao: goal "
+                        + "kahan milega, kaun sa hissa sahi hai. Search "
+                        + "box dikhe aur naam dhundhna ho to wahi use "
+                        + "karo. Toggle pehle se [on] ho to dobara mat "
+                        + "dabao. Galat app khuli ho to OPEN se sahi app "
+                        + "kholo. Loading dikhe to SCROLL ki jagah ASK "
+                        + "nahi, BACK bhi nahi — wahi screen par ruko "
+                        + "matlab FAIL mat do, sabse surakshit kadam lo. "
+                        + "DONE sirf tab jab goal screen par saaf dikhe. "
+                        + "Udaharan: profile dhundhna ho to search "
+                        + "box me naam TYPE karke sahi result TAP "
+                        + "karo, naam match na ho to ASK. Status/"
+                        + "story lagana ho to Updates/Your story se "
+                        + "editor kholo, text TYPE karo, Send se "
+                        + "pehle ASK."
+            + " Video editing ho to editor app kholo, video "
+            + "chuno, timeline/tool dekh kar trim/effect/export "
+            + "kadam-kadam karo, export se pehle quality screen "
+            + "par verify karo. Koi bhi kaam ho — profile, "
+            + "setting, shopping list, form — khud dhundho, "
+            + "Boss se sirf tab poochho jab paisa/password/"
+            + "delete/send ya asal shak ho.";
+
     private String screenAgent(String goalRaw) {
         if (ShriAccessibilityService.instance == null)
             return needAccess();
@@ -9096,7 +9247,7 @@ public class MainActivity extends Activity {
                 lastSig[0] = sig;
                 stableWaits[0]++;
                 stepNo[0]--;
-                ui.postDelayed(step[0], 600);
+                ui.postDelayed(step[0], 350);
                 return;
             }
             lastSig[0] = sig;
@@ -9144,7 +9295,7 @@ public class MainActivity extends Activity {
                         addMsg(false, "Ho gaya Boss ✅", true);
                         return;
                     }
-                    ui.postDelayed(step[0], 1200);
+                    ui.postDelayed(step[0], 700);
                     return;
                 }
             }
@@ -9166,51 +9317,50 @@ public class MainActivity extends Activity {
             if (elements.isEmpty())
                 sb.append("(koi button nahi dikha)\n");
             final String prompt = sb.toString();
+            final int kadam = stepNo[0];
+            setOrbState(3, "Kadam " + kadam
+                    + ": screen dekh rahi hoon Boss… 👀");
+            // v7.48 phone-agent: screenshot + accessibility tree
+            // dono Gemini ko — icon/photo wali screen (video
+            // editor, reel) bhi samjhegi. Screenshot na mile/
+            // der lage to sirf tree se kadam chalega, atke nahi.
+            final String[] ansBox = {null};
+            final java.util.concurrent.CountDownLatch latch =
+                    new java.util.concurrent.CountDownLatch(1);
+            try {
+                acc.captureBitmap(bmp -> {
+                    if (bmp == null) { latch.countDown(); return; }
+                    new Thread(() -> {
+                        try {
+                            byte[] jpg = VisionBrain.toJpegSmall(bmp);
+                            if (jpg != null) VisionBrain.askPrompt(
+                                    geminiKey(), jpg,
+                                    AGENT_SYSTEM + "\n" + prompt
+                                    + "\nUpar screenshot bhi hai — "
+                                    + "tree ke number aur photo dono "
+                                    + "dekh kar ek kadam chuno.",
+                                    new VisionBrain.Listener() {
+                                        public void onAnswer(String s) {
+                                            ansBox[0] = s;
+                                            latch.countDown();
+                                        }
+                                        public void onError(String w) {
+                                            latch.countDown();
+                                        }
+                                    });
+                            else latch.countDown();
+                        } catch (Throwable t) { latch.countDown(); }
+                    }).start();
+                });
+            } catch (Throwable t) { latch.countDown(); }
             new Thread(() -> {
-                String ans = geminiText(
-                        "Tum phone screen agent ho, browser chalane "
-                        + "jaisa tareeka: pehle snapshot padho, socho "
-                        + "screen par kya hai, phir sirf EK agla kadam "
-                        + "chuno, kadam ke baad nayi screen milegi. "
-                        + "Jawab sirf ek line, inme se ek format me:\n"
-                        + "TAP <number>\nSCROLL\nTYPE <text>\nBACK\n"
-                        + "OPEN <app ka naam>\n"
-                        + "DONE <Boss ko chhota jawab>\n"
-                        + "ASK <Boss se sawal>\nFAIL <wajah>\n"
-                        + "Niyam: [tap]=dabane wala, [likho]=type box, "
-                        + "[text]=sirf padhne wala, [scroll]=scroll "
-                        + "hissa. @x,y screen par jagah hai (0,0 upar-"
-                        + "baayein, 100,100 neeche-daayein). [on]=chalu, "
-                        + "[chuna]=selected, [focus]=likhne ko taiyaar, "
-                        + "[band]=disabled, use mat dabao. Ek naam ke "
-                        + "kai hisse hon to goal/jagah se sahi chuno, "
-                        + "shak ho to ASK. Number sirf list se lo. "
-                        + "Likhna ho to "
-                        + "pehle [likho] box TAP karo, agle kadam me "
-                        + "TYPE karo. Cheez na dikhe to SCROLL karke "
-                        + "dhundho, dusri app chahiye to OPEN. Goal "
-                        + "pura screen par dikhe tabhi DONE. Pichhle "
-                        + "kadam ka natija snapshot me dekhkar hi agla "
-                        + "kadam lo, wahi fail kadam dobara mat lo. "
-                        + "Payment/"
-                        + "delete/send/allow par ASK. Password/OTP/PIN "
-                        + "kabhi type mat karo — ASK. Andaza mat lagao. "
-                        + "Pehle poora snapshot padhkar plan banao: goal "
-                        + "kahan milega, kaun sa hissa sahi hai. Search "
-                        + "box dikhe aur naam dhundhna ho to wahi use "
-                        + "karo. Toggle pehle se [on] ho to dobara mat "
-                        + "dabao. Galat app khuli ho to OPEN se sahi app "
-                        + "kholo. Loading dikhe to SCROLL ki jagah ASK "
-                        + "nahi, BACK bhi nahi — wahi screen par ruko "
-                        + "matlab FAIL mat do, sabse surakshit kadam lo. "
-                        + "DONE sirf tab jab goal screen par saaf dikhe. "
-                        + "Udaharan: profile dhundhna ho to search "
-                        + "box me naam TYPE karke sahi result TAP "
-                        + "karo, naam match na ho to ASK. Status/"
-                        + "story lagana ho to Updates/Your story se "
-                        + "editor kholo, text TYPE karo, Send se "
-                        + "pehle ASK.",
-                        prompt, 25000, true);
+                try { latch.await(14,
+                        java.util.concurrent.TimeUnit.SECONDS); }
+                catch (Throwable ignored) {}
+                String ans = ansBox[0];
+                if (ans == null || ans.trim().isEmpty())
+                    ans = geminiText(AGENT_SYSTEM,
+                        prompt, 18000, true);
                 ui.post(() -> {
                     if (gen != turnGen) return;
                     ShriAccessibilityService a2 =
@@ -9309,7 +9459,7 @@ public class MainActivity extends Activity {
                                     bossConfirmed
                                             ? goal + " " + expect
                                             : goal, expectX, expectY)) {
-                                ui.postDelayed(step[0], 1000);
+                                ui.postDelayed(step[0], 700);
                                 return;
                             }
                             addMsg(false, "Boss, woh nahi dab paya. Phir bolo.",
@@ -9334,7 +9484,7 @@ public class MainActivity extends Activity {
                             history.append("OPEN ").append(app)
                                     .append("\n");
                             if (openAppByName(app)) {
-                                ui.postDelayed(step[0], 1400);
+                                ui.postDelayed(step[0], 1000);
                                 return;
                             }
                             addMsg(false, "Boss, '" + app
@@ -9422,8 +9572,8 @@ public class MainActivity extends Activity {
                 });
             }).start();
         };
-        ui.postDelayed(step[0], 350);
-        return "Kar rahi hoon Boss…";
+        ui.postDelayed(step[0], 150);
+        return "Kar rahi hoon Boss… screen dekh kar, kadam-kadam.";
     }
 
     /** Chrome incognito (v7.11 screenshot): "chrome me incognito
@@ -10611,9 +10761,25 @@ public class MainActivity extends Activity {
         return "Boss, Telegram par '" + n + "' " + kind + " khol rahi hoon…";
     }
 
-    /** Apni profile (v7.14): app kholo, neeche Profile tab
-     *  dabao — naam/search kabhi nahi. */
+    /** Apni profile (v7.14, v7.48 verify): app kholo, Profile
+     *  tab dabao, profile screen asal me dikhe (Edit/Share
+     *  profile ya followers+following) tabhi "ho gaya".
+     *  after != null to safal hone par agla kadam chalega aur
+     *  beech ka "ho gaya" nahi bolegi (compound kaam). */
     private String ownProfile(String app) {
+        return ownProfile(app, null, true);
+    }
+    private boolean onOwnProfileScreen(ShriAccessibilityService a) {
+        try {
+            if (a.screenHasAny("edit profile", "share profile",
+                    "प्रोफ़ाइल संपादित करें")) return true;
+            String sc = a.readScreen().toLowerCase(Locale.ROOT);
+            return sc.contains("followers") && sc.contains("following")
+                    && (sc.contains("posts") || sc.contains("reels"));
+        } catch (Throwable t) { return false; }
+    }
+    private String ownProfile(String app, Runnable after,
+                              boolean announce) {
         boolean ig = !"facebook".equals(app);
         String label = ig ? "Instagram" : "Facebook";
         if (!launchPackage(ig ? "com.instagram.android"
@@ -10624,30 +10790,37 @@ public class MainActivity extends Activity {
             return "Boss, " + label + " khol diya. " + needAccess();
         final int gen = turnGen;
         final long t0 = System.currentTimeMillis();
+        final long[] lastTap = {0};
         final Runnable[] step = new Runnable[1];
         step[0] = () -> {
             if (gen != turnGen) return;
             ShriAccessibilityService a =
                     ShriAccessibilityService.instance;
-            if (a != null) {
-                try {
-                    if (a.clickText("profile")
-                            || a.clickText("प्रोफ़ाइल")) {
-                        addMsg(false, "Ho gaya Boss ✅ " + label
-                                + " par aapki profile khol di.", true);
-                        return;
-                    }
-                } catch (Throwable ignored) {}
+            long now = System.currentTimeMillis();
+            if (a != null && (ig ? "com.instagram.android"
+                    .equals(a.currentPackage())
+                    : a.currentPackage().startsWith("com.facebook"))) {
+                if (onOwnProfileScreen(a)) {
+                    if (after != null) after.run();
+                    else if (announce) addMsg(false,
+                            "Ho gaya Boss ✅ " + label
+                            + " par aapki profile khol di.", true);
+                    return;
+                }
+                if (now - lastTap[0] > 1500
+                        && (a.clickText("profile")
+                            || a.clickText("प्रोफ़ाइल")))
+                    lastTap[0] = now;
             }
-            if (System.currentTimeMillis() - t0 < 15000) {
-                ui.postDelayed(step[0], 300);
+            if (now - t0 < 15000) {
+                ui.postDelayed(step[0], 350);
                 return;
             }
             addMsg(false, "Boss, " + label + " khul gaya, par "
-                    + "Profile button nahi mila. Phir bolo, "
+                    + "aapki profile nahi khuli. Phir bolo, "
                     + "dobara koshish karungi.", true);
         };
-        ui.postDelayed(step[0], 600);
+        ui.postDelayed(step[0], 500);
         return "Boss, " + label + " par aapki profile khol rahi hoon…";
     }
 

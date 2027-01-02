@@ -367,8 +367,23 @@ public class OverlayService extends Service {
                         } else if (still && held < 600) {
                             // Tap karte hi wahi popup + kinare glow ON.
                             if (!listening) expand("Boliye Boss...");
-                            if (listening && GeminiAudioMic.finishNow("orb"))
+                            // v7.48: sunte time tap = baat khatm,
+                            // command turant chale. Pehle TinyASR
+                            // par tap command cancel kar deta tha.
+                            if (listening && (TinyAsrMic.finishNow("orb")
+                                    || GeminiAudioMic.finishNow("orb")))
                                 setStatus("Samajh rahi hoon Boss… 🧠");
+                            else if (listening
+                                    && !lastPartial.trim().isEmpty()) {
+                                String heard = lastPartial.trim();
+                                lastPartial = "";
+                                cancelMicTimers();
+                                listening = false;
+                                session++;
+                                VoskMic.cancelCommand("orb");
+                                destroyRecognizer();
+                                execute(heard);
+                            }
                             else if (listening) cancelListening("Band kar diya Boss");
                             else if (!expanded) startListening();
                             else {
@@ -830,8 +845,8 @@ public class OverlayService extends Service {
         i.putExtra("android.speech.extra.BIASING_STRINGS",
                 new java.util.ArrayList<>(java.util.Arrays.asList(
                         VoiceFix.BIAS_WORDS)));
-        i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 2000L);
-        i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1600L);
+        i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1300L);
+        i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1100L);
         i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 700L);
         SilentMic.mute(this); // sirf start-beep ke pal bhar
         try {
@@ -919,7 +934,8 @@ public class OverlayService extends Service {
                 if (s != session) return;
                 lastPartial = text;
                 micLastCallbackAt = System.currentTimeMillis();
-                if (text != null && !text.isEmpty()) setStatus(text);
+                if (text != null && !text.isEmpty())
+                    setStatus(text + " 🎤 chup hote hi chalega");
             }
             public void onFinal(String text) {
                 if (s != session) return;

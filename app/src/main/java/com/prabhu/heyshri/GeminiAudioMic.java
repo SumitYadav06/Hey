@@ -270,7 +270,7 @@ gain = 1.0; // beech me gain badalna awaaz phadta tha
                 }
                 // Chhota jawab ("haan", "nahi") 300 ms se kam hota
                 // hai — purani shart par woh 15 second atka rehta tha.
-                if (speech && speechMs >= 100 && silenceMs >= (speechMs < 700 ? 1400 : 1800)) break; // poori baat, aadha nahi
+                if (speech && speechMs >= 100 && silenceMs >= (speechMs < 700 ? 1100 : 1250)) break; // poori baat, aadha nahi
                 if (!speech && totalMs >= 7000) break;
                 if (totalMs >= 45000) break; // lambi command
             }

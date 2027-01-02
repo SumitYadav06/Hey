@@ -208,7 +208,7 @@ final class TinyAsrMic {
     }
 
     /**
-     * Mic se suno: bolna khatm (1.4s khamoshi) ya 20s par final.
+     * Mic se suno: bolna khatm (1.2s khamoshi) ya 20s par final.
      * contextHint = screen ke naam/ID — naam sahi pakadne ke liye
      * TinyASR context-bias me jata hai.
      */
@@ -264,6 +264,8 @@ final class TinyAsrMic {
                 boolean speech = false;
                 long startAt = System.currentTimeMillis();
                 long lastSpeechAt = startAt;
+                String lastLive = "";
+                long lastStatusAt = 0;
                 int readFails = 0;
                 while (!cancelFlag && !finishFlag) {
                     int n = rec.read(pcm, 0, pcm.length);
@@ -292,18 +294,35 @@ final class TinyAsrMic {
                     String[] out = applyEvents(json, committed);
                     if (out[1] != null) partial = out[1];
                     String live = (committed.toString() + " " + partial).trim();
-                    if (rms > 350 || !live.isEmpty()) {
+                    // v7.48 asal bug: live text khali na ho to har
+                    // 100ms lastSpeechAt aage badhta tha, khamoshi
+                    // kabhi aati hi nahi thi — command 20s atka
+                    // rehta tha. Ab sirf asal awaaz ya NAYE shabd
+                    // hi ghadi aage badhayenge.
+                    if (rms > 350 || !live.equals(lastLive)) {
                         if (rms > 350 || !live.isEmpty()) {
                             speech = true;
                             lastSpeechAt = System.currentTimeMillis();
                         }
+                        lastLive = live;
                     }
                     if (!live.isEmpty()) {
                         final String show = live;
                         main.post(() -> listener.onPartial(show));
                     }
                     long now = System.currentTimeMillis();
-                    if (speech && now - lastSpeechAt > 1400) break;
+                    // Bolte time saaf dikhe: sun rahi hoon, chup
+                    // hote hi ~1.2s me command chalega (v7.48).
+                    if (speech && now - lastStatusAt > 400) {
+                        lastStatusAt = now;
+                        long quiet = now - lastSpeechAt;
+                        final String st = quiet > 600
+                                ? "Bas Boss, chala rahi hoon… ⚡"
+                                : "Sun rahi hoon Boss 🎤 chup hote hi chalega";
+                        if (live.isEmpty())
+                            main.post(() -> listener.onStatus(st));
+                    }
+                    if (speech && now - lastSpeechAt > 1200) break;
                     if (now - startAt > 20000) break;
                     if (!speech && now - startAt > 8000) break;
                 }

@@ -88,9 +88,40 @@ final class VisionBrain {
                 + "Samajh na aaye to saaf bolo samajh nahi aaya.";
     }
 
+    /** Chhota screenshot agent ke liye (tez, kam data). */
+    static byte[] toJpegSmall(Bitmap bmp) {
+        if (bmp == null) return null;
+        try {
+            Bitmap b = bmp;
+            int max = 768;
+            if (b.getWidth() > max || b.getHeight() > max) {
+                float scale = Math.min((float) max / b.getWidth(),
+                        (float) max / b.getHeight());
+                b = Bitmap.createScaledBitmap(b,
+                        Math.max(1, Math.round(b.getWidth() * scale)),
+                        Math.max(1, Math.round(b.getHeight() * scale)), true);
+            }
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            b.compress(Bitmap.CompressFormat.JPEG, 68, out);
+            return out.toByteArray();
+        } catch (Throwable t) { return null; }
+    }
+
+    /** Apna prompt + screenshot (phone-agent kadam, v7.48).
+     *  Background thread par chalao. */
+    static void askPrompt(String apiKey, byte[] jpeg, String prompt,
+                          Listener listener) {
+        askInner(apiKey, jpeg, prompt, listener);
+    }
+
     /** Background thread par chalao. */
     static void ask(String apiKey, byte[] jpeg, boolean screen,
                     String question, Listener listener) {
+        askInner(apiKey, jpeg, promptFor(screen, question), listener);
+    }
+
+    private static void askInner(String apiKey, byte[] jpeg,
+                                 String prompt, Listener listener) {
         if (apiKey == null || apiKey.trim().isEmpty()) {
             listener.onError("key");
             return;
@@ -99,9 +130,8 @@ final class VisionBrain {
             listener.onError("photo");
             return;
         }
-        String prompt = promptFor(screen, question);
         String b64 = Base64.encodeToString(jpeg, Base64.NO_WRAP);
-        long deadline = System.currentTimeMillis() + 30000;
+        long deadline = System.currentTimeMillis() + 18000;
         for (String model : MODELS) {
             long remain = deadline - System.currentTimeMillis();
             if (remain < 3000) break;

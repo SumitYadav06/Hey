@@ -3156,6 +3156,10 @@ public class ParserTest {
         check("note me emoji lagao","INSTAGRAM_NOTE",null);
         check("instagram note me \u2764\uFE0F lagao","INSTAGRAM_NOTE","\u2764");
         check("meri reel story par lagao","REEL_TO_STORY",null);
+        // v7.48 screenshot: compound profile+reel+story sirf
+        // profile kholkar "ho gaya" nahi bolega.
+        check("instagram open karo aur meri profile par ki 1 reel story par lagao","REEL_TO_STORY",null);
+        check("meri profile ki pehli reel story par lagao","REEL_TO_STORY",null);
         check("stry lagao","REEL_TO_STORY",null);
         check("reel story me dalo","REEL_TO_STORY",null);
         check("5 minute baad inko aisa message bhejna","SCHEDULE","300");

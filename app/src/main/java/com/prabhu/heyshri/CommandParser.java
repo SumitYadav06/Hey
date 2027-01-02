@@ -1688,6 +1688,11 @@ public final class CommandParser {
         if (s.equals("profile"))
             return r("INSTAGRAM_PROFILE", "__own__", "own", "");
         if (hasWord(s, "profile")
+                // v7.48: dusra kaam saath ho ("meri profile ki
+                // 1 reel story par lagao") to sirf profile kholkar
+                // "ho gaya" nahi — poora compound aage chalega.
+                && !hasWord(s, "story", "reel", "reels", "like",
+                        "comment", "share", "note", "status")
                 && !has(s, "owner", "malik", "sumit yadav")
                 && (hasWord(s, "meri", "mera", "mere", "apni",
                         "apna", "my")
@@ -4189,23 +4194,23 @@ public final class CommandParser {
     public static long partialDeliverDelayMs(String partial) {
         // v7.27: aadhi baat par command kabhi nahi. Poori baat
         // suno, rukne par bhi thoda intezaar — aage bol sakta hai.
-        if (partial == null || partial.trim().isEmpty()) return 1800;
+        if (partial == null || partial.trim().isEmpty()) return 1400;
         String s = stripWake(normalize(partial));
-        if (s.isEmpty()) return 1800;
+        if (s.isEmpty()) return 1400;
         if (s.matches("haan|ha|yes|nahi|na|no|ok|okay")) return 800;
         String last = s.substring(s.lastIndexOf(' ') + 1);
         if (last.matches("aur|phir|ki|ko|ka|ke|par|mein|me|se|bhi|to|"
                 + "wala|wali|liye|baad|karke|kar|open|search|follow|"
                 + "subscribe|message|chat|profile|id|channel"))
-            return 2200; // jumla abhi adhoora hai
+            return 1600; // jumla adhoora, phir bhi atke nahi (v7.48)
         String a = parse(partial).action;
         if (a.equals("UNKNOWN") || a.equals("CHAT")
                 || a.equals("GREETING") || a.equals("WHATSAPP_MESSAGE")
                 || a.equals("SMS_TO") || a.equals("APP_MESSAGE")
                 || a.equals("TYPE_TEXT") || a.equals("NOTE_ADD")
                 || a.endsWith("_ASK"))
-            return 1800;
-        return 1500;
+            return 1400;
+        return 1100;
     }
 
     public static Result earlyAppOpen(String partial) {
