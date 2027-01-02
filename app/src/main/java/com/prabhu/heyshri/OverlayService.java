@@ -674,7 +674,13 @@ public class OverlayService extends Service {
                 startTinyListening(fresh);
                 return;
             }
-            TinyAsrMic.ensureModel(this, null);
+            TinyAsrMic.ensureModel(this, new TinyAsrMic.Listener() {
+                public void onLevel(float l) {}
+                public void onPartial(String t) {}
+                public void onFinal(String t) {}
+                public void onError(String w) {}
+                public void onStatus(String st) { setStatus(st); }
+            });
             tinyTriedOnce = true;
             if (fallbackListen(session)) return;
             startVoskListening(fresh);

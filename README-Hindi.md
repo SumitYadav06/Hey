@@ -1,4 +1,13 @@
-# Hey Shri — Free Hindi Voice Assistant (v7.45)
+# Hey Shri — Free Hindi Voice Assistant (v7.46)
+
+## v7.46 — TinyASR sach me banega
+- v7.45 me TinyASR ka native hissa APK me bana hi nahi tha
+  (build ki galti chhup gayi thi), isliye pack download bhi
+  nahi hua. Galti pakdi aur theek ki: ab build log me saaf
+  dikhega TinyASR bana ya nahi, aur na bane to wajah bhi.
+- Mic dabane par pack download ka progress status me dikhega.
+  Native hissa na ho to app sach bolegi "TinyASR nahi bana",
+  chup nahi rahegi — Google/Vosk tab bhi chalega.
 
 ## v7.45 — TinyASR sunna + bada premium UI
 - Sunna ab TinyASR se (Telegram ka open-source offline Hindi

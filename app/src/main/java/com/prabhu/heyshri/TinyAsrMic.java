@@ -97,14 +97,21 @@ final class TinyAsrMic {
     private static volatile Listener downloadListener;
 
     static void ensureModel(Context ctx, Listener status) {
-        if (ready(ctx) || !LIB_OK) return;
         if (status != null) downloadListener = status;
+        if (ready(ctx)) return;
+        if (!LIB_OK) {
+            // v7.46: chup nahi — .so na bani ho to sach dikhao,
+            // warna user sochta hai download ho raha hai.
+            postStatus("TinyASR nahi bana Boss, Google/Vosk chalega");
+            return;
+        }
         if (!DOWNLOADING.compareAndSet(false, true)) return;
+        postStatus("TinyASR Hindi pack download shuru Boss… (~30 MB, ek hi baar)");
         final Context app = ctx.getApplicationContext();
         new Thread(() -> {
             try {
-                downloadOne(app, VAD_URL, vadFile(app), "chhota pack");
-                downloadOne(app, MODEL_URL, modelFile(app), "Hindi pack");
+                downloadOne(app, VAD_URL, vadFile(app), "chhota pack", 100_000L);
+                downloadOne(app, MODEL_URL, modelFile(app), "Hindi pack", 10_000_000L);
                 postStatus(ready(app)
                         ? "TinyASR taiyaar Boss ✅ ab offline sahi sunegi"
                         : "TinyASR pack adhoora hai Boss, net par dobara hoga");
@@ -125,8 +132,10 @@ final class TinyAsrMic {
     }
 
     private static void downloadOne(Context ctx, String url, File dest,
-                                    String label) throws Exception {
-        if (dest.length() > 100_000L) return; // pehle se hai
+                                    String label, long minBytes) throws Exception {
+        // Sirf poora pack ho tabhi skip — adhoora (100KB se bada
+        // par 10MB se chhota) pack dobara aayega, atka nahi rahega.
+        if (dest.length() > minBytes) return;
         File tmp = new File(dest.getParentFile(), dest.getName() + ".tmp");
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
         c.setConnectTimeout(20000);

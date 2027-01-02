@@ -325,17 +325,8 @@ public class MainActivity extends Activity {
                 () -> {}, why -> {}));
         // TinyASR Hindi pack (~30 MB) pehli baar peeche download —
         // progress status me dikhega, taiyaar hote hi wahi sunegi.
-        if (TinyAsrMic.libAvailable() && !TinyAsrMic.ready(this)) {
-            TinyAsrMic.ensureModel(this, new TinyAsrMic.Listener() {
-                public void onLevel(float l) {}
-                public void onPartial(String t) {}
-                public void onFinal(String t) {}
-                public void onError(String w) {}
-                public void onStatus(String st) {
-                    if (status != null && !listening) status.setText(st);
-                }
-            });
-        }
+        if (!TinyAsrMic.ready(this))
+            TinyAsrMic.ensureModel(this, tinyStatusListener());
         try { SilentMic.restoreIfNeeded(this); } catch (Throwable ignored) {}
         CommandParser.setAssistantName(assistantName());
         // Pichle 15 minute ki baatcheet yaad (app band karke kholo to bhi)
@@ -3589,12 +3580,26 @@ public class MainActivity extends Activity {
     private String voiceTestText(String heard, String fixed) {
         return "🎤 " + fixed + "\n(Test tha Boss.)";
     }
+    /** TinyASR pack download ka progress/sach status me dikhe. */
+    private TinyAsrMic.Listener tinyStatusListener() {
+        return new TinyAsrMic.Listener() {
+            public void onLevel(float l) {}
+            public void onPartial(String t) {}
+            public void onFinal(String t) {}
+            public void onError(String w) {}
+            public void onStatus(String st) {
+                if (status != null && !listening) status.setText(st);
+            }
+        };
+    }
     private String sunnaLabel() {
         String m = prefs == null ? "tinyasr"
                 : prefs.getString("voice_method", "tinyasr");
         if ("google".equals(m)) return "Google (net)";
         if ("vosk".equals(m) || "app".equals(m) || "offline".equals(m))
             return "Vosk offline";
+        if (!TinyAsrMic.libAvailable())
+            return "TinyASR nahi bana (Google/Vosk chalega)";
         return TinyAsrMic.ready(this) ? "TinyASR offline (sabse sahi)"
                 : "TinyASR (pack aa raha hai)";
     }
@@ -4113,9 +4118,10 @@ public class MainActivity extends Activity {
                 startTinyListening();
                 return;
             }
-            // Pack abhi aa raha hai — peeche download, is baar
-            // Google/Vosk sunega, intezaar nahi.
-            TinyAsrMic.ensureModel(this, null);
+            // Pack abhi aa raha hai — progress status me dikhega,
+            // is baar Google/Vosk sunega, intezaar nahi. .so na
+            // bani ho to "TinyASR nahi bana" sach dikhega.
+            TinyAsrMic.ensureModel(this, tinyStatusListener());
             tinyTriedOnce = true;
             if (!fallbackListen()) startVoskListening();
             return;
@@ -5597,7 +5603,7 @@ public class MainActivity extends Activity {
                     + " (badalne ke liye dabao)");
             toast("Sunna: " + sunnaLabel() + " 🎤");
             if ("tinyasr".equals(next) && !TinyAsrMic.ready(this))
-                TinyAsrMic.ensureModel(this, null);
+                TinyAsrMic.ensureModel(this, tinyStatusListener());
         });
         adv.addView(sunnaBtn[0]);
         toggleRow(adv, "🧠 Gemini sunna backup (sabse aakhir)",
