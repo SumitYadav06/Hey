@@ -1,4 +1,11 @@
-# Hey Shri — Free Hindi Voice Assistant (v7.53)
+# Hey Shri — Free Hindi Voice Assistant (v7.54)
+
+## v7.54 — smooth premium open animation
+- Girl wahi, animation nayi lay me: poster slow cinematic
+  settle, particles naram converge, voice-wave orb saans
+  jaisa, naam ek-ek akshar bina jhatke. Exact strong
+  ease-out/ease-in-out curves, cached drawing, vsync frame.
+  ~2.85 second, tap = skip.
 
 ## v7.53 — cinematic open animation (robot hata)
 - App khulte hi andhere me roshni, girl ki jhalak zoom ke

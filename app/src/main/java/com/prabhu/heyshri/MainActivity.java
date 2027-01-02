@@ -428,8 +428,8 @@ public class MainActivity extends Activity {
         splashDone = true;
         final SplashView sp = splash;
         splash = null;
-        sp.animate().alpha(0f).scaleX(1.04f).scaleY(1.04f)
-                .setDuration(240)
+        sp.animate().alpha(0f).scaleX(1.018f).scaleY(1.018f)
+                .setDuration(220)
                 .setInterpolator(new android.view.animation
                         .PathInterpolator(0.23f, 1f, 0.32f, 1f))
                 .withEndAction(() -> {
@@ -1297,7 +1297,7 @@ public class MainActivity extends Activity {
             splash = new SplashView(this);
             splash.setOnClickListener(v -> dismissSplash());
             root.addView(splash, new FrameLayout.LayoutParams(-1, -1));
-            ui.postDelayed(this::dismissSplash, 3000);
+            ui.postDelayed(this::dismissSplash, 2850);
         } else splashDone = true;
 
         setContentView(root);
