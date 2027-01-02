@@ -87,6 +87,9 @@ public class MainActivity extends Activity {
     private TextView weatherSubText, dateSubText, moodSubText;
     private EdgeGlowView homeEdgeGlow;
     private PremiumFxView premiumFx;
+    private SplashView splash;
+    private LinearLayout homeCol;
+    private boolean splashDone = false;
     private int idleLineIdx = 0;
     private FrameLayout rootView;
     private TextView banner;
@@ -386,22 +389,72 @@ public class MainActivity extends Activity {
             else handleLaunchIntent(getIntent());
         } catch (Throwable ignored) {}
     }
-    /** Dabne par mazedaar uchhal (v7.51). */
+    /** Dabne par mazedaar uchhal + glow (v7.51, v7.52 glow). */
     private void bounce(View v) {
+        final float baseElev = v.getElevation();
         v.setOnTouchListener((vv, ev) -> {
-            if (ev.getActionMasked() == MotionEvent.ACTION_DOWN)
-                vv.animate().scaleX(0.88f).scaleY(0.88f)
-                        .setDuration(90).start();
-            else if (ev.getActionMasked() == MotionEvent.ACTION_UP
-                    || ev.getActionMasked()
-                        == MotionEvent.ACTION_CANCEL)
-                vv.animate().scaleX(1f).scaleY(1f)
-                        .setDuration(220)
-                        .setInterpolator(
-                            new android.view.animation.OvershootInterpolator(2.2f))
+            if (ev.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                // Emil rule: press scale 0.95, 140ms strong ease-out.
+                vv.animate().scaleX(0.95f).scaleY(0.95f)
+                        .setDuration(140)
+                        .setInterpolator(new android.view.animation
+                                .PathInterpolator(0.23f, 1f, 0.32f, 1f))
                         .start();
+                vv.setElevation(baseElev + dp(10));
+            } else if (ev.getActionMasked() == MotionEvent.ACTION_UP
+                    || ev.getActionMasked()
+                        == MotionEvent.ACTION_CANCEL) {
+                vv.animate().scaleX(1f).scaleY(1f)
+                        .setDuration(180)
+                        .setInterpolator(
+                            new android.view.animation.OvershootInterpolator(1.8f))
+                        .start();
+                vv.setElevation(baseElev);
+            }
             return false;
         });
+    }
+
+    /** Har button tap animation: ripple + uchhal + glow (v7.52). */
+    private void tapFx(View v, int radius) {
+        pressable(v, radius);
+        bounce(v);
+    }
+
+    /** App open animation khatm: splash fade+zoom out,
+     *  home ek-ek karke upar aaye (v7.52). Tap = skip. */
+    private void dismissSplash() {
+        if (splashDone || splash == null) return;
+        splashDone = true;
+        final SplashView sp = splash;
+        splash = null;
+        sp.animate().alpha(0f).scaleX(1.04f).scaleY(1.04f)
+                .setDuration(240)
+                .setInterpolator(new android.view.animation
+                        .PathInterpolator(0.23f, 1f, 0.32f, 1f))
+                .withEndAction(() -> {
+                    try {
+                        ((android.view.ViewGroup) sp.getParent())
+                                .removeView(sp);
+                    } catch (Throwable ignored) {}
+                }).start();
+        if (homeCol != null) {
+            for (int i = 0; i < homeCol.getChildCount(); i++) {
+                View ch = homeCol.getChildAt(i);
+                if (ch.getVisibility() != View.VISIBLE) continue;
+                ch.setAlpha(0f);
+                ch.setTranslationY(dp(18));
+                // Non-uniform stagger (choreograph rule).
+                long[] delays = {0, 50, 90, 140, 180, 230, 270, 320};
+                ch.animate().alpha(1f).translationY(0)
+                        .setStartDelay(delays[Math.min(i,
+                                delays.length - 1)])
+                        .setDuration(320)
+                        .setInterpolator(new android.view.animation
+                                .PathInterpolator(0.23f, 1f, 0.32f, 1f))
+                        .start();
+            }
+        }
     }
 
     /** Widget / shortcut / assist (home long-press) entry points. */
@@ -741,6 +794,7 @@ public class MainActivity extends Activity {
         orb.setContentDescription("Bolne ke liye dabaiye");
 
         LinearLayout col = new LinearLayout(this);
+        homeCol = col;
         col.setOrientation(LinearLayout.VERTICAL);
         col.setPadding(dp(18), dp(12), dp(18), dp(14));
         root.addView(col, new FrameLayout.LayoutParams(-1, -1));
@@ -868,6 +922,7 @@ public class MainActivity extends Activity {
                 Color.rgb(205, 220, 245), false);
         energySub.setPadding(dp(18), 0, 0, 0);
         energyCard.addView(energySub);
+        tapFx(energyCard, 22);
         energyCard.setOnClickListener(v -> cardAction("battery kitni hai"));
         greetRow.addView(energyCard,
                 new LinearLayout.LayoutParams(dp(92), dp(58)));
@@ -993,6 +1048,7 @@ public class MainActivity extends Activity {
         moodSubText = cardSub.apply("Sab badhiya");
         c3.addView(moodSubText);
         c3.setOnClickListener(v -> onMoodCardTap());
+        tapFx(c1, 22); tapFx(c2, 22); tapFx(c3, 22);
         for (LinearLayout c : new LinearLayout[]{c1, c2, c3}) {
             LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(0, dp(94), 1f);
             if (c != c3) cp.rightMargin = dp(8);
@@ -1073,6 +1129,7 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams bml = new LinearLayout.LayoutParams(-1, -2);
         bml.topMargin = dp(8);
         bigModelBtn.setLayoutParams(bml);
+        tapFx(bigModelBtn, 18);
         bigModelBtn.setOnClickListener(v -> startBigModelDownload());
         refreshBigModelBtn();
 
@@ -1106,6 +1163,7 @@ public class MainActivity extends Activity {
         TextView replyX = tv("✕", 16, Color.WHITE, true);
         replyX.setPadding(dp(12), dp(4), dp(8), dp(4));
         replyX.setContentDescription("Reply hatao");
+        bounce(replyX);
         replyX.setOnClickListener(v -> clearReplyQuoteUi());
         replyBar.addView(replyX);
         LinearLayout.LayoutParams rbl = new LinearLayout.LayoutParams(-1, -2);
@@ -1225,6 +1283,23 @@ public class MainActivity extends Activity {
         bp.topMargin = dp(10); bp.leftMargin = dp(24); bp.rightMargin = dp(24);
         root.addView(banner, bp);
 
+        // v7.52 app open animation — sabse upar, tap = skip.
+        // Wake word se khule to splash nahi, turant sunna.
+        boolean wakeLaunch = getIntent() != null
+                && getIntent().getBooleanExtra("wake", false);
+        boolean reducedMotion = false;
+        try {
+            reducedMotion = android.provider.Settings.Global.getFloat(
+                    getContentResolver(), android.provider.Settings
+                            .Global.ANIMATOR_DURATION_SCALE, 1f) == 0f;
+        } catch (Throwable ignored) {}
+        if (!wakeLaunch && !reducedMotion) {
+            splash = new SplashView(this);
+            splash.setOnClickListener(v -> dismissSplash());
+            root.addView(splash, new FrameLayout.LayoutParams(-1, -1));
+            ui.postDelayed(this::dismissSplash, 2300);
+        } else splashDone = true;
+
         setContentView(root);
         updateHomeCards();
         fetchWeather(false);
@@ -1235,6 +1310,7 @@ public class MainActivity extends Activity {
         t.setGravity(Gravity.CENTER);
         t.setPadding(dp(8), dp(6), dp(8), dp(6));
         t.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
+        bounce(t);
         t.setOnClickListener(l);
         return t;
     }
@@ -1731,6 +1807,7 @@ public class MainActivity extends Activity {
         b.setAllCaps(false);
         b.setBackground(glass(Color.argb(75, 60, 45, 140), Color.argb(60, 15, 45, 110),
                 16, Color.argb(110, 160, 120, 255)));
+        tapFx(b, 16);
         b.setOnClickListener(l);
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -2, 1f);
         p.rightMargin = dp(6);
@@ -1845,6 +1922,7 @@ public class MainActivity extends Activity {
             LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, dp(54));
             bp.topMargin = dp(20);
             b.setLayoutParams(bp);
+            tapFx(b, 26);
             b.setOnClickListener(v -> { d.dismiss(); if (onPrimary != null) onPrimary.run(); });
             card.addView(b);
         }
@@ -1857,6 +1935,7 @@ public class MainActivity extends Activity {
             LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, dp(50));
             bp.topMargin = dp(10);
             b.setLayoutParams(bp);
+            tapFx(b, 26);
             b.setOnClickListener(v -> { d.dismiss(); if (onSecondary != null) onSecondary.run(); });
             card.addView(b);
         }
@@ -1864,6 +1943,7 @@ public class MainActivity extends Activity {
             TextView l = new TextView(this);
             l.setText(link); l.setTextColor(Color.rgb(120, 220, 255)); l.setTextSize(13);
             l.setGravity(Gravity.CENTER); l.setPadding(dp(8), dp(14), dp(8), dp(2));
+            bounce(l);
             l.setOnClickListener(v -> { d.dismiss(); if (onLink != null) onLink.run(); });
             card.addView(l);
         }
@@ -1959,6 +2039,7 @@ public class MainActivity extends Activity {
             bp.topMargin = dp(8);
             b.setLayoutParams(bp);
             Runnable act = (Runnable) it[1];
+            tapFx(b, 18);
             b.setOnClickListener(v -> { d.dismiss(); ui.postDelayed(act, 120); });
             card.addView(b);
         }
@@ -2140,6 +2221,7 @@ public class MainActivity extends Activity {
         callRobot = new OrbView(this);
         callRobot.setContentDescription(
                 "Robot — bolte time tap karo, tok sakte ho");
+        bounce(callRobot);
         callRobot.setOnClickListener(v -> {
             // Barge-in: bolti ho to roko, turant suno.
             if (!callMode) return;
@@ -2169,6 +2251,7 @@ public class MainActivity extends Activity {
         end.setBackground(glass(Color.rgb(245, 60, 80),
                 Color.rgb(190, 30, 90), 30,
                 Color.argb(220, 255, 190, 200)));
+        tapFx(end, 30);
         end.setOnClickListener(v -> endCallMode(true));
         LinearLayout.LayoutParams ep = new LinearLayout.LayoutParams(
                 dp(240), dp(60));
@@ -4798,6 +4881,7 @@ public class MainActivity extends Activity {
         sw.setChecked(on);
         sw.setOnCheckedChangeListener((b, checked) -> onChange.accept(checked));
         row.addView(sw);
+        bounce(row);
         row.setOnClickListener(v -> sw.setChecked(!sw.isChecked()));
         parent.addView(row);
         return sw;
@@ -4813,6 +4897,7 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
         p.bottomMargin = dp(10);
         b.setLayoutParams(p);
+        tapFx(b, 16);
         b.setOnClickListener(l);
         return b;
     }
@@ -6221,6 +6306,7 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         lp.bottomMargin = dp(10);
         b.setLayoutParams(lp);
+        tapFx(b, 18);
         b.setOnClickListener(v -> action.run());
         permList.addView(b);
     }
@@ -6248,6 +6334,7 @@ public class MainActivity extends Activity {
         st.setTextColor(ok ? Color.rgb(120, 255, 170) : Color.rgb(255, 190, 120));
         st.setTextSize(13); st.setTypeface(Typeface.DEFAULT_BOLD);
         row.addView(st);
+        tapFx(row, 15);
         row.setOnClickListener(v -> action.run());
         permList.addView(row);
     }
@@ -6607,6 +6694,7 @@ public class MainActivity extends Activity {
                 LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-2, -2);
                 cp.rightMargin = dp(8);
                 chip.setLayoutParams(cp);
+                tapFx(chip, 20);
                 chip.setOnClickListener(v -> { suggestionRow.setVisibility(View.GONE);
             if (suggestionScroll != null) suggestionScroll.setVisibility(View.GONE); handle(c); });
                 suggestionRow.addView(chip);

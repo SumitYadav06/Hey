@@ -1,4 +1,15 @@
-# Hey Shri — Free Hindi Voice Assistant (v7.51)
+# Hey Shri — Free Hindi Voice Assistant (v7.52)
+
+## v7.52 — app open animation + har button animation
+- App khulte hi premium entry animation (code se): andhera
+  gradient, chamakte sitaare, phailti glow ring, pyara robot
+  uchhal kar aaye, "HeyShri" akshar ek-ek karke, tagline
+  "Dekhe • Sune • Samjhe", shimmer bar. ~2.6 second, tap =
+  skip. Wake word se khule to splash nahi, turant sunegi.
+- Splash ke baad home ek-ek karke upar aaye (stagger).
+- Har button tap par ripple + uchhal + glow — menu, gear,
+  bell, chips, cards, mic, send, call, dialog, settings,
+  permission, suggestion sab jagah.
 
 ## v7.51 — premium + interesting look
 - Premium glass: 3-stop gradient, naram kinara, gehra
