@@ -1297,7 +1297,7 @@ public class MainActivity extends Activity {
             splash = new SplashView(this);
             splash.setOnClickListener(v -> dismissSplash());
             root.addView(splash, new FrameLayout.LayoutParams(-1, -1));
-            ui.postDelayed(this::dismissSplash, 2300);
+            ui.postDelayed(this::dismissSplash, 3000);
         } else splashDone = true;
 
         setContentView(root);

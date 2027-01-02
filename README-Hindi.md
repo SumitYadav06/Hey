@@ -1,4 +1,10 @@
-# Hey Shri — Free Hindi Voice Assistant (v7.52)
+# Hey Shri — Free Hindi Voice Assistant (v7.53)
+
+## v7.53 — cinematic open animation (robot hata)
+- App khulte hi andhere me roshni, girl ki jhalak zoom ke
+  saath saaf, voice-wave ka jeevant gola, "HeyShri" bada
+  naam akshar-akshar, sunehri lakeer, tagline. ~3 second,
+  tap = skip. Robot open animation se hata diya.
 
 ## v7.52 — app open animation + har button animation
 - App khulte hi premium entry animation (code se): andhera
