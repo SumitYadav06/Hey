@@ -1,4 +1,8 @@
-# Hey Shri — Free Hindi Voice Assistant (v7.48)
+# Hey Shri — Free Hindi Voice Assistant (v7.49)
+
+## v7.49 — v7.48 hi, naya release
+- v7.48 ka APK build pass tha, release publish GitHub ki
+  taraf se fail hua. Isliye wahi sab v7.49 me dobara.
 
 ## v7.48 — phone-agent, compound pakka, mic button
 - "Instagram open karo aur meri profile ki 1 reel story par
