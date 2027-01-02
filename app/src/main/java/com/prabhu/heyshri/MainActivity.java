@@ -309,6 +309,9 @@ public class MainActivity extends Activity {
             prefs.edit().putString("voice_method", "tinyasr")
                     .putBoolean("voice_method_v745", true).apply();
         }
+        // v7.47: Groq poora hataya — purani key bhi saaf.
+        if (prefs.contains("groq_api_key"))
+            prefs.edit().remove("groq_api_key").apply();
         // v7.33: Hey + koi bhi naam — wake ek baar phir auto-ON.
         if (!prefs.getBoolean("wake_any_name_v733", false))
             prefs.edit().putBoolean("wake_listener", true)
@@ -716,6 +719,19 @@ public class MainActivity extends Activity {
         header.addView(titleText);
         View spacer = new View(this);
         header.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1f));
+        // v7.47 Settings gear bahar saaf dikhe, menu ke andar nahi.
+        TextView gear = tv("⚙", 20, Color.WHITE, true);
+        gear.setElevation(dp(6));
+        gear.setGravity(Gravity.CENTER);
+        gear.setContentDescription("Settings");
+        gear.setBackground(glass(Color.argb(90, 25, 22, 70),
+                Color.argb(80, 12, 12, 45), 24,
+                Color.argb(150, 170, 150, 255)));
+        gear.setOnClickListener(v -> showSettingsPanel());
+        LinearLayout.LayoutParams gearLp =
+                new LinearLayout.LayoutParams(dp(46), dp(46));
+        gearLp.rightMargin = dp(8);
+        header.addView(gear, gearLp);
         TextView bell = tv("🔔", 17, Color.WHITE, true);
         bell.setElevation(dp(6));
         bell.setGravity(Gravity.CENTER);
@@ -1878,7 +1894,13 @@ public class MainActivity extends Activity {
                                 .scaleX(1f).scaleY(1f)
                                 .setDuration(160).start()).start();
             }
-            // v7.39 tap = on, phir tap = off (call jaisa).
+            // v7.47 call jaisa: bolte time tap = baat khatm,
+            // command khud chal jaye (send dabana nahi padega).
+            if (listening && (TinyAsrMic.finishNow("main")
+                    || GeminiAudioMic.finishNow("main"))) {
+                setOrbState(3, "Samajh rahi hoon Boss… 🧠");
+                return;
+            }
             if (listening || systemVoicePending) {
                 stopListeningByTap();
                 return;
@@ -2431,152 +2453,6 @@ public class MainActivity extends Activity {
 
     private String geminiKey() { return prefs.getString("gemini_api_key", "").trim(); }
 
-    /** Extra free dimag ki key (v7.18) — sirf phone me, sirf
-     *  usi provider ko jayegi. */
-    private String providerKey(BrainProviders.Provider pr) {
-        return prefs.getString(pr.prefKey, "").trim();
-    }
-    private boolean anyProviderKey() {
-        for (BrainProviders.Provider pr : BrainProviders.ALL)
-            if (!providerKey(pr).isEmpty()) return true;
-        return false;
-    }
-    /** Ek provider se jawab (sync, background thread).
-     *  Fail/limit par null — agla provider chalega. */
-    private String providerText(BrainProviders.Provider pr,
-            String system, String user, long deadline,
-            int maxTokens, double temperature) {
-        String key = providerKey(pr);
-        if (key.isEmpty()) return null;
-        // v7.25: pehla model na mile/limit ho to dusra model.
-        for (String model : pr.models) {
-            long remain = deadline - System.currentTimeMillis();
-            if (remain < 1500) return null;
-            try {
-                java.net.HttpURLConnection c =
-                    (java.net.HttpURLConnection) new java.net.URL(pr.url)
-                            .openConnection();
-                c.setRequestMethod("POST");
-                c.setConnectTimeout((int) Math.min(5000,
-                        Math.max(1000, remain / 3)));
-                c.setReadTimeout((int) Math.min(12000,
-                        Math.max(1000, remain)));
-                c.setDoOutput(true);
-                c.setRequestProperty("Content-Type", "application/json");
-                c.setRequestProperty("Authorization", "Bearer " + key);
-                try (java.io.OutputStream os = c.getOutputStream()) {
-                    os.write(BrainProviders.requestBody(pr, model,
-                            system, user, maxTokens, temperature)
-                            .getBytes(java.nio.charset.StandardCharsets.UTF_8));
-                }
-                int code = c.getResponseCode();
-                java.io.InputStream in = code >= 200 && code < 300
-                        ? c.getInputStream() : c.getErrorStream();
-                String resp = in == null ? "" : readAll(in);
-                if (code >= 200 && code < 300) {
-                    String ans = BrainProviders.parseContent(resp);
-                    if (ans != null && !ans.isEmpty()) return ans;
-                }
-                if (code != 400 && code != 404 && code != 429 && code < 500)
-                    return null;
-            } catch (Throwable ignored) { return null; }
-        }
-        return null;
-    }
-    /** Gemini fail/limit ho to extra dimag ek-ek karke,
-     *  quality kram me (v7.18). */
-    private String providersText(String system, String user,
-            long deadline, int maxTokens, double temperature) {
-        for (BrainProviders.Provider pr : BrainProviders.ALL) {
-            if (System.currentTimeMillis() > deadline - 1500) break;
-            String ans = providerText(pr, system, user, deadline,
-                    maxTokens, temperature);
-            if (ans != null && !ans.isEmpty()) return ans;
-        }
-        return null;
-    }
-
-
-    /** Key test saaf shabdon me (v7.19): paste karte hi test,
-     *  "Ho gaya Boss, dimag chal gaya" ya wajah kam shabdon me.
-     *  Faltu lamba jawab kabhi nahi. */
-    private void testProviderKey(BrainProviders.Provider pr,
-                                 TextView statusView) {
-        if (!hasInternet()) {
-            String m = "Boss, net nahi hai — key save hai, net aate hi chalegi";
-            if (statusView != null) statusView.setText("⚠ " + m);
-            toast(m); return;
-        }
-        if (statusView != null)
-            statusView.setText("⏳ Test kar rahi hoon Boss…");
-        new Thread(() -> {
-            int code = -1;
-            String body = "";
-            boolean keyValid = false;
-            // v7.28: pehle /models se key jaancho — model/limit
-            // fail ho to bhi sahi key ko galat nahi bolenge.
-            try {
-                java.net.HttpURLConnection c =
-                    (java.net.HttpURLConnection) new java.net.URL(
-                            BrainProviders.modelsUrl(pr)).openConnection();
-                c.setRequestMethod("GET");
-                c.setConnectTimeout(6000); c.setReadTimeout(8000);
-                c.setRequestProperty("Authorization",
-                        "Bearer " + providerKey(pr));
-                code = c.getResponseCode();
-                java.io.InputStream in = code >= 200 && code < 300
-                        ? c.getInputStream() : c.getErrorStream();
-                body = in == null ? "" : readAll(in);
-                keyValid = code >= 200 && code < 300;
-            } catch (Throwable ignored) { code = -1; }
-            if (keyValid || code == 404 || code == 429 || code >= 500) {
-                // Key mani gayi (ya models raasta band) — ab chat test.
-                for (String model : pr.models) {
-                    try {
-                        java.net.HttpURLConnection c =
-                            (java.net.HttpURLConnection) new java.net.URL(pr.url)
-                                    .openConnection();
-                        c.setRequestMethod("POST");
-                        c.setConnectTimeout(6000); c.setReadTimeout(12000);
-                        c.setDoOutput(true);
-                        c.setRequestProperty("Content-Type", "application/json");
-                        c.setRequestProperty("Authorization",
-                                "Bearer " + providerKey(pr));
-                        try (java.io.OutputStream os = c.getOutputStream()) {
-                            os.write(BrainProviders.requestBody(pr, model,
-                                "Sirf ok bolo.", "ok", 64, 0)
-                                .getBytes(java.nio.charset.StandardCharsets.UTF_8));
-                        }
-                        code = c.getResponseCode();
-                        java.io.InputStream in = code >= 200 && code < 300
-                                ? c.getInputStream() : c.getErrorStream();
-                        body = in == null ? "" : readAll(in);
-                    } catch (Throwable ignored) { code = -1; body = ""; }
-                    if (code >= 200 && code < 300) break;
-                    if (code != 400 && code != 404 && code != 429
-                            && code < 500) break;
-                }
-            }
-            final int fc = code;
-            final String fb = body;
-            final boolean fv = keyValid;
-            ui.post(() -> {
-                String m = (fv && !(fc >= 200 && fc < 300))
-                        ? "Boss, " + pr.name + " key sahi hai — "
-                                + (fc == 429 ? "limit khatm hai, thodi der baad"
-                                   : fc == 404 ? "model nahi mila"
-                                   : "dimag abhi nahi chala (" + fc + ")")
-                        : BrainProviders.keyResult(fc, pr.name, fb);
-                if (statusView != null)
-                    statusView.setText((fc >= 200 && fc < 300
-                            ? "✅ " : fv ? "⚠ " : "❌ ") + m);
-                toast(m);
-                speak(m);
-            });
-        }).start();
-    }
-
-
     /** Cartesia key save + turant awaaz test (v7.21).
      *  Paste karte hi chalega: sahi key = voice ON + test
      *  awaaz, galat = saaf wajah, offline awaaz chalti rahegi. */
@@ -2597,78 +2473,6 @@ public class MainActivity extends Activity {
         if (statusView != null)
             statusView.setText("⏳ Awaaz test ho rahi hai Boss…");
         speakCartesia("नमस्ते बॉस! आवाज़ चल गई।", true);
-    }
-
-    /** Groq key — main Settings me ek hi box (v7.19).
-     *  Paste karte hi khud save + test, button dabana zaruri nahi. */
-    private void buildGroqKeySection(LinearLayout col) {
-        final BrainProviders.Provider pr = BrainProviders.ALL[0];
-        TextView t = tv("🧠 Groq dimag (free key)", 16, Color.WHITE, true);
-        t.setPadding(0, dp(14), 0, dp(4));
-        col.addView(t);
-        final TextView st = tv(providerKey(pr).isEmpty()
-                ? "Key paste karo, bas. Test khud hoga."
-                : "✅ Key save hai Boss", 13,
-                Color.rgb(190, 225, 255), false);
-        st.setPadding(dp(2), 0, dp(2), dp(8));
-        col.addView(st);
-        final EditText inp = new EditText(this);
-        inp.setHint("Groq key paste karo (gsk_…)");
-        inp.setHintTextColor(Color.rgb(150, 170, 210));
-        inp.setTextColor(Color.WHITE); inp.setTextSize(14);
-        inp.setSingleLine(true);
-        inp.setInputType(android.text.InputType.TYPE_CLASS_TEXT
-                | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        inp.setPadding(dp(14), dp(13), dp(14), dp(13));
-        inp.setBackground(glass(Color.argb(90, 30, 35, 80),
-                Color.argb(80, 18, 25, 60), 15,
-                Color.argb(150, 140, 180, 255)));
-        if (!providerKey(pr).isEmpty()) inp.setText(providerKey(pr));
-        col.addView(inp);
-        final Runnable[] pending = new Runnable[1];
-        inp.addTextChangedListener(new android.text.TextWatcher() {
-            public void beforeTextChanged(CharSequence c, int a,
-                    int b, int d) {}
-            public void onTextChanged(CharSequence c, int a,
-                    int b, int d) {}
-            public void afterTextChanged(android.text.Editable e) {
-                String k = BrainProviders.cleanKey(e.toString());
-                if (k.length() < 30 || k.equals(providerKey(pr)))
-                    return;
-                if (pending[0] != null) ui.removeCallbacks(pending[0]);
-                pending[0] = () -> {
-                    prefs.edit().putString(pr.prefKey, k).apply();
-                    if (!BrainProviders.looksLikeGroqKey(k)) {
-                        st.setText("⚠ Boss, ye Groq key nahi lagti "
-                                + "(gsk_ se shuru hoti hai)");
-                        toast("Boss, ye Groq key nahi lagti");
-                        return;
-                    }
-                    testProviderKey(pr, st);
-                };
-                ui.postDelayed(pending[0], 700);
-            }
-        });
-        LinearLayout row = new LinearLayout(this);
-        row.setPadding(0, dp(8), 0, dp(4));
-        row.addView(smallBtn("💾 Save + test", v -> {
-            String k = BrainProviders.cleanKey(inp.getText().toString());
-            if (k.isEmpty()) {
-                prefs.edit().remove(pr.prefKey).apply();
-                st.setText("Key hata di Boss");
-                toast("Groq key hata di Boss"); return;
-            }
-            prefs.edit().putString(pr.prefKey, k).apply();
-            testProviderKey(pr, st);
-        }));
-        row.addView(smallBtn("🔑 Free key lo", v -> {
-            try { startActivity(new Intent(Intent.ACTION_VIEW,
-                    Uri.parse(pr.keyUrl))); }
-            catch (Exception e) {
-                toast("Browser me kholo Boss: " + pr.keyUrl);
-            }
-        }));
-        col.addView(row);
     }
 
     private boolean hasInternet() {
@@ -3746,8 +3550,11 @@ public class MainActivity extends Activity {
         else if (VoiceRoute.GOOGLE.equals(next)) forceGoogleOnce = true;
         else if (VoiceRoute.VOSK.equals(next)) forceVoskOnce = true;
         else forceGeminiOnce = true;
-        setOrbState(1, "Phir se boliye Boss — "
-                + VoiceRoute.label(next) + " 🎤");
+        setOrbState(1, (!TinyAsrMic.ready(this)
+                        && TinyAsrMic.libAvailable()
+                        ? "TinyASR pack aa raha hai, is baar "
+                        : "Phir se boliye Boss — ")
+                + VoiceRoute.label(next) + " 🎤 boliye");
         ui.postDelayed(() -> {
             if (resumed && !listening) startListeningInner();
         }, 400);
@@ -4062,6 +3869,7 @@ public class MainActivity extends Activity {
         }
         if (!granted(Manifest.permission.RECORD_AUDIO)) {
             pendingMicStart = true;
+            setOrbState(0, "Mic permission dijiye Boss 🎤");
             if (voiceTestMode) { voiceTestMode = false;
                 addMsg(false, "🎤 Voice test: mic permission nahi hai Boss — permission do, phir test hoga.", false); }
             if (!requestRuntime(Manifest.permission.RECORD_AUDIO))
@@ -4811,7 +4619,7 @@ public class MainActivity extends Activity {
         // Whitespace hata kar poori key jodo, phir asal key nikalo.
         String joined = raw.replaceAll("\\s+", "");
         java.util.regex.Matcher m = java.util.regex.Pattern
-                .compile("(AIza[0-9A-Za-z_-]+|gsk_[0-9A-Za-z_-]+)")
+                .compile("(AIza[0-9A-Za-z_-]+)")
                 .matcher(joined);
         if (m.find()) return m.group();
         return joined.replaceAll("^[\"'`,;:]+|[\"'`,;:]+$", "");
@@ -4846,10 +4654,8 @@ public class MainActivity extends Activity {
     private String geminiStatusText() {
         if (prefs.getBoolean("gemini_key_bad", false))
             return "❌ Key galat hai Boss — sahi key paste karo. Offline kaam chal rahe hain.";
-        if (geminiKey().isEmpty() && !anyProviderKey())
-            return "🧠 Dimag: OFF — key nahi hai, offline kaam chal rahe hain.";
         if (geminiKey().isEmpty())
-            return "🧠 Dimag: ON ✅ Groq dimag chal raha hai.";
+            return "🧠 Dimag: OFF — Gemini key nahi hai, offline kaam chal rahe hain.";
         if (!prefs.getBoolean("gemini_brain", true))
             return "🧠 Key save hai, par Dimag toggle OFF hai — Aur settings se ON karo.";
         if (!hasInternet())
@@ -5291,21 +5097,6 @@ public class MainActivity extends Activity {
                                     : "Ise OFF karne par app background mein "
                                             + "mic nahi sunega aur battery bachegi");
                         } });
-        toggleRow(adv, "📞 Call button par robot",
-                "Call aate/lagte hi robot screen par aa jayega. "
-                        + "Call khud nahi uthayegi.",
-                prefs.getBoolean("call_robot", false),
-                on -> {
-                    prefs.edit().putBoolean("call_robot", on).apply();
-                    if (on && !granted(
-                            Manifest.permission.READ_PHONE_STATE))
-                        ensurePermission(
-                                Manifest.permission.READ_PHONE_STATE,
-                                "Phone", "Call par robot ON karne ke liye.",
-                                () -> toast("Call par robot ON Boss ✅"));
-                    else toast(on ? "Call par robot ON Boss ✅"
-                            : "Call par robot band Boss");
-                });
         toggleRow(adv, "🎭 SSML awaaz",
                 "ON = awaaz me thahraav aur andaaz, sawal par "
                         + "awaaz upar uthegi.",
@@ -5413,7 +5204,6 @@ public class MainActivity extends Activity {
                         pick.accept(on ? "gemini" : "offline"); });
         // 4) Ek hi Gemini key box (dimag + awaaz)
         buildGeminiKeySection(col);
-        buildGroqKeySection(col);
         // Cartesia awaaz (v7.21): main Settings me, paste
         // karte hi save + voice test khud chalega.
         TextView ct = tv("🎙 Cartesia awaaz (free key)", 16,
@@ -5647,19 +5437,6 @@ public class MainActivity extends Activity {
                                 VoskMic.switchModel(this, null, () -> {}, w2 -> {});
                                 toast("Bada model nahi aaya Boss, chhota wala chalega");
                             });
-                });
-        // Ad slot ka chhupa option (v6.5): abhi band, Unity Ads
-        // baad me lagega tab yahi se chalu hoga. ON karne par bhi
-        // abhi koi ad nahi dikhega (SDK laga hi nahi hai).
-        toggleRow(adv, "📢 Ads (abhi band hai)",
-                "Baad me Unity Ads lagega tab yahi se chalu hoga. "
-                        + "Abhi ON karne par bhi koi ad nahi dikhega.",
-                prefs.getBoolean("ads_enabled", false),
-                on -> {
-                    prefs.edit().putBoolean("ads_enabled", on).apply();
-                    toast(on ? "Ads ki jagah taiyaar hai Boss — Unity "
-                            + "lagte hi chalu ho jayega 📢"
-                            : "Ads band Boss 📢");
                 });
         // 🧠 Yaad (v7.45): kai dino ki baat — pin karo to kabhi
         // nahi hategi, 🗑 se bhula do. Naam/pasand/kaam/vaade
@@ -5962,6 +5739,36 @@ public class MainActivity extends Activity {
                                 Settings.ACTION_MANAGE_WRITE_SETTINGS,
                                 Uri.parse("package:" + getPackageName())));
                     } catch (Exception e) { openAppInfo(); }
+                });
+        // v7.47 pehli setup: ek-ek karke, ho jaye to tick.
+        addBigPermBtn("🎤 Voice pack (TinyASR ~30 MB)"
+                + (TinyAsrMic.ready(this) ? "  ✅"
+                   : !TinyAsrMic.libAvailable() ? "  (Google/Vosk chalega)"
+                   : "  ❌ download karo"),
+                () -> {
+                    if (TinyAsrMic.ready(this))
+                        toast("Voice pack taiyaar hai Boss ✅");
+                    else {
+                        TinyAsrMic.ensureModel(this, tinyStatusListener());
+                        toast("Voice pack download shuru Boss 🎤");
+                    }
+                    buildPermRows();
+                });
+        addBigPermBtn("🧠 Dimag (Gemini key)"
+                + (!geminiKey().isEmpty()
+                        && prefs.getBoolean("gemini_key_ok", false)
+                        ? "  ✅" : "  ❌ key daalo"),
+                () -> {
+                    showPermPanel(false);
+                    showSettingsPanel();
+                    toast("Neeche Gemini key paste karo Boss 🔑");
+                });
+        addBigPermBtn("🔔 Notification access"
+                + (notifAccessOn() ? "  ✅" : "  ❌"),
+                () -> {
+                    if (notifAccessOn())
+                        toast("Notification access ON hai Boss ✅");
+                    else openNotifAccessSettings();
                 });
     }
     private void addBigPermBtn(String label, Runnable action) {
@@ -6761,12 +6568,11 @@ public class MainActivity extends Activity {
     }
 
     private boolean geminiBrainReady() {
-        // v7.18: Gemini na ho/limit ho to Groq dimag chalega.
+        // v7.47: dimag sirf Gemini; key na ho to offline/memory jawab.
         return prefs.getBoolean("gemini_brain", true)
                 && hasInternet()
-                && ((!geminiKey().isEmpty()
-                        && !prefs.getBoolean("gemini_key_bad", false))
-                    || anyProviderKey());
+                && !geminiKey().isEmpty()
+                && !prefs.getBoolean("gemini_key_bad", false);
     }
 
     /** Baatcheet/sawal wale action — inka jawab dimag soch kar dega,
@@ -7148,13 +6954,6 @@ public class MainActivity extends Activity {
                     if (code == 400 || code == 401 || code == 403) break; // agla model bekaar (400=key galat nahi)
                     // 429 = is model ki limit khatm; agla model try karo (quota model-wise hoti hai)
                 } catch (Throwable ignored) {}
-            }
-            // v7.18: Gemini limit/fail — Groq dimag,
-            // quality kram me, wahi system+context ke saath.
-            if ((answer == null || answer.isEmpty())
-                    && brainSystemCapture != null) {
-                answer = providersText(brainSystemCapture,
-                        brainUserCapture, deadline, 160, 0.9);
             }
             final String ans = answer;
             final int fc = lastCode;
@@ -8812,8 +8611,8 @@ public class MainActivity extends Activity {
                 if (code == 400 || code == 401 || code == 403) break;
             } catch (Throwable ignored) {}
         }
-        // v7.18: Gemini limit/fail — Groq dimag.
-        return providersText(system, user, deadline, 120, 0.2);
+        // v7.47: Gemini fail = offline/memory jawab chalega.
+        return null;
     }
 
     /** Generic screen agent (v7.11, sabse badi kami ka ilaaj):

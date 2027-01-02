@@ -143,7 +143,7 @@ public final class ReplyContext {
         return r;
     }
 
-    /** Dimag (Gemini/Groq) ko dene wala saaf context. */
+    /** Dimag (Gemini) ko dene wala saaf context. */
     public static String contextForBrain(String quoted,
                                          boolean quotedFromUser) {
         String q = clean(quoted);

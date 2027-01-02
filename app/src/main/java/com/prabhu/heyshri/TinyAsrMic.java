@@ -139,6 +139,11 @@ final class TinyAsrMic {
         File tmp = new File(dest.getParentFile(), dest.getName() + ".tmp");
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
         c.setConnectTimeout(20000);
+        int http = c.getResponseCode();
+        if (http < 200 || http >= 300) {
+            c.disconnect();
+            throw new Exception("download HTTP " + http);
+        }
         c.setReadTimeout(60000);
         c.setInstanceFollowRedirects(true);
         long total = c.getContentLengthLong();
@@ -167,7 +172,7 @@ final class TinyAsrMic {
         } finally {
             c.disconnect();
         }
-        if (tmp.length() < 100_000L) {
+        if (tmp.length() < minBytes) {
             tmp.delete();
             throw new Exception("download adhoora");
         }
@@ -223,6 +228,8 @@ final class TinyAsrMic {
                     main.post(() -> listener.onError("not_ready"));
                     return;
                 }
+                main.post(() -> listener.onStatus(
+                        "TinyASR khul raha hai Boss… 🎤"));
                 long handle = loadModels(app);
                 if (handle == 0) {
                     // Pack kharab ho sakta hai — hata kar dobara lao,
@@ -257,9 +264,22 @@ final class TinyAsrMic {
                 boolean speech = false;
                 long startAt = System.currentTimeMillis();
                 long lastSpeechAt = startAt;
+                int readFails = 0;
                 while (!cancelFlag && !finishFlag) {
                     int n = rec.read(pcm, 0, pcm.length);
-                    if (n <= 0) continue;
+                    if (n <= 0) {
+                        // Mic atka ho to hamesha loop nahi —
+                        // wajah bolkar dusra raasta chalega.
+                        if (++readFails > 30
+                                || System.currentTimeMillis() - startAt > 20000) {
+                            main.post(() -> listener.onError("mic_fail"));
+                            return;
+                        }
+                        try { Thread.sleep(50); }
+                        catch (InterruptedException ignored) {}
+                        continue;
+                    }
+                    readFails = 0;
                     double sum = 0;
                     for (int i = 0; i < n; i++) {
                         fpcm[i] = pcm[i] / 32768f;
@@ -272,8 +292,8 @@ final class TinyAsrMic {
                     String[] out = applyEvents(json, committed);
                     if (out[1] != null) partial = out[1];
                     String live = (committed.toString() + " " + partial).trim();
-                    if (rms > 500 || !live.isEmpty()) {
-                        if (rms > 500) {
+                    if (rms > 350 || !live.isEmpty()) {
+                        if (rms > 350 || !live.isEmpty()) {
                             speech = true;
                             lastSpeechAt = System.currentTimeMillis();
                         }

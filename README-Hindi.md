@@ -1,4 +1,22 @@
-# Hey Shri — Free Hindi Voice Assistant (v7.46)
+# Hey Shri — Free Hindi Voice Assistant (v7.47)
+
+## v7.47 — pura check, Groq hata, call smart
+- Groq poora hataya (key box, dimag route, label sab).
+  Dimag sirf Gemini key se; key na ho to offline/memory
+  jawab. Key dalne par ek hi saaf jawab — sahi ya galat.
+- Call smart: bolna band hote hi command khud chalega,
+  send dabana nahi. Jawab ke baad mic khud sunega
+  (lagatar baat-cheet ON ho to). Bolte time tap = baat
+  khatm, command turant chalega, cancel nahi hoga.
+- Settings gear icon upar bahar saaf dikhega.
+- Pehli setup me ek-ek tick: Accessibility, voice pack
+  download, Gemini key, notification access — tap par
+  seedha wahi setting khulegi.
+- Jhoothe toggle hate (call-robot, ads — kuch karte hi
+  nahi the). Ek-shabd channel naam par subscribe aur
+  pakka (galat channel risk kam). Mic atke to wajah
+  bolkar dusra raasta chalega, atka nahi rahega.
+
 
 ## v7.46 — TinyASR sach me banega
 - v7.45 me TinyASR ka native hissa APK me bana hi nahi tha

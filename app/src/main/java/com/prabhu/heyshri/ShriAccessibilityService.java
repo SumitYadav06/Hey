@@ -1058,6 +1058,10 @@ public class ShriAccessibilityService extends AccessibilityService {
                 int matched = 0;
                 for (String tok : need) if (wordMatch(l, tok)) matched++;
                 if (matched < need.size()) continue; // saare shabd chahiye
+                // Ek aam shabd wala naam: card ki shuruaat wahi
+                // shabd ho, warna galat channel ka risk (v7.47).
+                if (need.size() == 1 && !need.get(0).startsWith("@")
+                        && !l.startsWith(need.get(0))) continue;
                 int score = matched * 10 - l.length() / 50;
                 if (score > bestScore) { bestScore = score; best = n; }
             }
@@ -1078,6 +1082,8 @@ public class ShriAccessibilityService extends AccessibilityService {
                     for (String tok : need)
                         if (!wordMatch(l, tok)) { all = false; break; }
                     if (!all) continue;
+                    if (need.size() == 1 && !need.get(0).startsWith("@")
+                            && !l.startsWith(need.get(0))) continue;
                     int score = 100 - Math.min(90, l.length() / 2);
                     if (l.contains("subscriber") || l.contains("सदस्य"))
                         score += 50;

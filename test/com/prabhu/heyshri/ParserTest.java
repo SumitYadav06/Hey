@@ -3206,22 +3206,6 @@ public class ParserTest {
             pass++; System.out.println("PASS  ssml wrap/strip/prosody");
         } else { fail++; System.out.println("FAIL  ssml logic"); }
 
-        // v7.21 sirf Groq dimag: provider list + parse
-        if (BrainProviders.ALL.length == 1
-                && BrainProviders.ALL[0].id.equals("groq")
-                && BrainProviders.parseContent(
-                    "{\"choices\":[{\"message\":{\"role\":\"assistant\","
-                    + "\"content\":\"Ho gaya Boss \\\\u2705\\nTheek hai\"}}]}")
-                    .contains("Ho gaya Boss")
-                && BrainProviders.parseContent("{\"error\":1}") == null
-                && BrainProviders.requestBody(BrainProviders.ALL[0],
-                    "sys \"x\"", "user", 10, 0.2)
-                    .contains("openai/gpt-oss-120b")
-                && BrainProviders.ALL[0].models.length == 2
-                && BrainProviders.ALL[0].models[1]
-                    .equals("openai/gpt-oss-20b")) {
-            pass++; System.out.println("PASS  brain providers");
-        } else { fail++; System.out.println("FAIL  brain providers"); }
         // v7.18 "ab isme ye karo" context: khuli screen me hi
         {
             ConversationBrain cb = new ConversationBrain();
@@ -3231,23 +3215,6 @@ public class ParserTest {
             checkBrain(cb, "ab isme note lagao", "SCREEN_AGENT", "note");
         }
 
-        // v7.19 Groq key: pehchan + saaf natija kam shabdon me
-        if (BrainProviders.looksLikeGroqKey(
-                    "gsk_abcdefghijklmnopqrstuvwxyz0123456789")
-                && !BrainProviders.looksLikeGroqKey("AIzaSyExampleKey1234567890abcd")
-                && !BrainProviders.looksLikeGroqKey("gsk_chhoti")
-                && BrainProviders.keyResult(200, "Groq")
-                    .equals("Ho gaya Boss, dimag chal gaya")
-                && BrainProviders.keyResult(401, "Groq",
-                    "{\"error\":{\"code\":\"invalid_api_key\"}}")
-                    .contains("galat")
-                && !BrainProviders.keyResult(403, "Groq").contains("key galat")
-                && BrainProviders.cleanKey("gsk_abc\n def12345678901234567890")
-                    .equals("gsk_abcdef12345678901234567890")
-                && BrainProviders.keyResult(429, "Groq").contains("limit")
-                && BrainProviders.keyResult(-1, "Groq").contains("net")) {
-            pass++; System.out.println("PASS  groq key saaf natija");
-        } else { fail++; System.out.println("FAIL  groq key natija"); }
 
 
         // v7.21 screenshot: "reel play karo aur like karo" EK kaam
