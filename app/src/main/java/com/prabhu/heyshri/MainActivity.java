@@ -9357,10 +9357,11 @@ public class MainActivity extends Activity {
                 try { latch.await(14,
                         java.util.concurrent.TimeUnit.SECONDS); }
                 catch (Throwable ignored) {}
-                String ans = ansBox[0];
-                if (ans == null || ans.trim().isEmpty())
-                    ans = geminiText(AGENT_SYSTEM,
+                String ans0 = ansBox[0];
+                if (ans0 == null || ans0.trim().isEmpty())
+                    ans0 = geminiText(AGENT_SYSTEM,
                         prompt, 18000, true);
+                final String ans = ans0;
                 ui.post(() -> {
                     if (gen != turnGen) return;
                     ShriAccessibilityService a2 =
