@@ -1,4 +1,15 @@
-# Hey Shri — Free Hindi Voice Assistant (v7.50)
+# Hey Shri — Free Hindi Voice Assistant (v7.51)
+
+## v7.51 — premium + interesting look
+- Premium glass: 3-stop gradient, naram kinara, gehra
+  shadow, dabne par ripple + uchhal. Chat bubble kata
+  kona, input pill/send/call/mic mehenga look.
+- Boring nahi: background dheere zoom + udte sitaare,
+  greeting badalta rahe, upar suggestion chips (Reel
+  lagao / Trending song / Status lagao / Screen dekho),
+  sunne-sochne par wave, robot ke aas-paas twinkle.
+- Girl ka face saaf, chat top fade waisa hi. Kaam
+  (command/wake/call) kuch nahi badla.
 
 ## v7.50 — app khule, search nahi; wake/reel/song pakka
 - App ka naam bola (DigiLocker/Instagram/WhatsApp/CapCut ya

@@ -588,6 +588,20 @@ public class OrbView extends View {
                         top + 24f * u - ph * 18f * u, p);
             }
         }
+        // v7.51 hamesha halke twinkle sitaare robot ke aas-paas.
+        for (int i = 0; i < 7; i++) {
+            double a = t * 0.7 + i * Math.PI * 2 / 7.0;
+            float tw = 0.4f + 0.6f * Math.abs(
+                    (float) Math.sin(t * 2.2 + i * 1.7));
+            p.setColor(Color.argb((int) (tw * 200), 255, 226, 160));
+            float sx2 = cx + (float) Math.cos(a) * 44f * u;
+            float sy2 = top + 46f * u + (float) Math.sin(a) * 40f * u;
+            float L = (2.2f + tw * 2.4f) * u;
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(1.2f * u);
+            cv.drawLine(sx2 - L, sy2, sx2 + L, sy2, p);
+            cv.drawLine(sx2, sy2 - L, sx2, sy2 + L, p);
+        }
         cv.restore();
         if (!isShown()) return;
         if (state == 0) postInvalidateDelayed(50);
