@@ -71,6 +71,12 @@ public final class ConversationBrain {
     private int songVariant = 0;
     private String lastPickedName = "";   // curated list se chuna gaya song
     private String lastCategory = "";     // usi ki type (dusra wala ke liye)
+    // v7.50 correction yaad: Boss mana kare to wahi galti is
+    // baatcheet me dobara kabhi nahi ("YouTube par search nahi
+    // karna hai" ke baad phir wahi search ho gaya tha).
+    private boolean banYoutubeSearch = false;
+    private boolean banGoogleSearch = false;
+    public boolean youtubeSearchBanned() { return banYoutubeSearch; }
     private final Map<String, Integer> songIndex = new HashMap<>();
     private int chatTurn = 0;
     // ---- khuli app ka context (v5.7): jo app saamne hai, aage ka
@@ -201,6 +207,13 @@ public final class ConversationBrain {
         }
         if (cmds.length() > 0)
             sb.append("Pichhle command: ").append(cmds).append(".");
+        if (banYoutubeSearch)
+            sb.append(" Boss ne mana kiya hai: YouTube par search "
+                    + "NAHI karna hai — app ka naam bola ho to wahi "
+                    + "app kholo, search kabhi nahi.");
+        if (banGoogleSearch)
+            sb.append(" Boss ne mana kiya hai: Google search NAHI "
+                    + "karna hai.");
         return sb.toString().trim();
     }
 
@@ -333,6 +346,7 @@ public final class ConversationBrain {
         clearPending();
         lastSongQuery = ""; lastPickedName = ""; lastCategory = ""; lastSongTime = 0; songVariant = 0;
         replyQuote = ""; lastQuoteContext = ""; incompleteFragment = "";
+        banYoutubeSearch = false; banGoogleSearch = false;
     }
     public String pendingKind() { prune(); return pending; }
     public void clearPending() {
@@ -435,6 +449,12 @@ public final class ConversationBrain {
     }
 
     private CommandParser.Result pickSong(String category) {
+        if (SongPicker.TRENDING.equals(category)) {
+            lastCategory = category;
+            setLastSong("trending hindi songs");
+            return r("YOUTUBE_SEARCH", "trending hindi songs", "play",
+                    "Boss, trending Hindi song laga rahi hoon.");
+        }
         if (!SongPicker.isCategory(category)) category = SongPicker.NEW;
         String[] list = SongPicker.list(category);
         Calendar cal = Calendar.getInstance();
@@ -559,6 +579,42 @@ public final class ConversationBrain {
                     + "\" bol dijiyega. Bye Boss!");
         }
 
+        // ---- correction yaad (v7.50): "YouTube par search nahi
+        // karna hai" — mana yaad rakho, wahi galti dobara nahi.
+        // Saath me asal command ho to woh bhi chalega.
+        if (has(s, "search nahi", "search mat", "search na karo",
+                "search nahi karna", "search mat karo")
+                || (hasWord(s, "search")
+                    && has(s, "nahi karna hai", "mat karna",
+                            "nahi karna", "mat karo"))) {
+            boolean yt = hasWord(s, "youtube");
+            boolean gg = hasWord(s, "google", "chrome");
+            if (yt || gg || has(s, "par search", "pe search")) {
+                if (yt || !gg) banYoutubeSearch = true;
+                if (gg) banGoogleSearch = true;
+                clearPending();
+                // "search mat karo, DigiLocker kholo" — dusra kaam
+                // saath ho to wahi chalega, sirf mana nahi.
+                CommandParser.Result freshC = CommandParser.parse(raw);
+                if (isStrongCommand(freshC)
+                        && !freshC.action.equals("YOUTUBE_SEARCH")
+                        && !freshC.action.equals("WEB_SEARCH"))
+                    return decorate(freshC, raw, name);
+                return chat("Samajh gayi Boss, "
+                        + (yt ? "YouTube par " : gg ? "Google par " : "")
+                        + "search nahi karungi. App ka naam boliye, "
+                        + "wahi khol dungi.");
+            }
+        }
+        // Boss khud saaf bole "YouTube par X search karo" to naya
+        // order hai — purana mana wahi par khatm.
+        if (hasWord(s, "youtube") && has(s, "search karo",
+                "search kar do", "search karke"))
+            banYoutubeSearch = false;
+        if (hasWord(s, "google") && has(s, "search karo",
+                "search kar do"))
+            banGoogleSearch = false;
+
         // ---- pichli baat wala follow-up (v6.9): "nahi, maine
         // unfollow kar diya hai, phir se follow kar do" / "use
         // follow karo" / "wahi karo" — naam dobara mat poochho,
@@ -681,6 +737,12 @@ public final class ConversationBrain {
             String q = lastSongQuery + suffix[(songVariant - 1) % suffix.length];
             return r("YOUTUBE_SEARCH", q, "play", "Boss, dusra laga rahi hoon.");
         }
+        // "koi bhi" akela, gana chal raha tha: khud dusra chuno.
+        if ((s.equals("koi bhi") || s.equals("kuch bhi")
+                || s.equals("koi sa bhi"))
+                && !lastSongQuery.isEmpty())
+            return !lastCategory.isEmpty()
+                    ? pickSong(lastCategory) : autoSong();
         if ((has(s, "wahi wala", "wahi gana", "wahi song", "phir se wahi"))
                 && !lastSongQuery.isEmpty()) {
             return r("YOUTUBE_SEARCH", lastSongQuery, "play", "");
@@ -737,6 +799,20 @@ public final class ConversationBrain {
 
     /** Parser result ko conversation me badlo: adhura ho to sawal. */
     private CommandParser.Result decorate(CommandParser.Result p, String raw, String name) {
+        // Mana wala raasta kabhi dobara nahi (v7.50): app kholna
+        // tha aur search ban gaya ho to asal command phir samjho.
+        if (banYoutubeSearch && p.action.equals("YOUTUBE_SEARCH")) {
+            CommandParser.Result again = CommandParser.parse(raw);
+            if (!again.action.equals("YOUTUBE_SEARCH")
+                    && isStrongCommand(again))
+                return decorate(again, raw, name);
+            return chat("Boss, aapne YouTube search mana kiya tha, "
+                    + "isliye search nahi kiya. App ka naam boliye, "
+                    + "wahi khol dungi.");
+        }
+        if (banGoogleSearch && p.action.equals("WEB_SEARCH"))
+            return chat("Boss, aapne Google search mana kiya tha, "
+                    + "isliye search nahi kiya.");
         switch (p.action) {
             case "SONG_AUTO":
                 // arg me category ho ("best/hit song" -> new) to wahi list,
@@ -1780,6 +1856,30 @@ public final class ConversationBrain {
         }
         if (has(s, "tum bahut achhi", "tum achhi ho", "tum best ho", "bahut badhiya ho"))
             return chat("Shukriya Boss! Aur kuch karun?");
+        // v7.50 aam baat: "bahut achha hai" par "Phir se boliye"
+        // nahi — pyaar se jawab, baat-cheet samjho.
+        if (has(s, "bahut achha hai", "bahut accha hai",
+                "bahut achhi hai", "bahut badhiya hai",
+                "achha hai", "accha hai", "badhiya hai",
+                "mast hai", "super hai", "wah", "kya baat hai",
+                "bahut khoob", "shabash", "great", "awesome",
+                "nice", "very good", "bahut sundar"))
+            return chat(rotate(new String[]{
+                    "Shukriya Boss! Aapko achha laga, bas yahi "
+                            + "meri khushi hai. Aur kuch karun?",
+                    "Hehe, dhanyavaad Boss! Boliye, aage kya "
+                            + "karun aapke liye?",
+                    "Aap khush to main khush Boss! Kuch aur "
+                            + "boliye, sun rahi hoon."}));
+        if (has(s, "theek ho", "thik ho", "sab theek hai",
+                "sab thik hai", "main theek hoon",
+                "main thik hoon", "badheya", "badhiya hoon"))
+            return chat("Achha laga sunkar Boss! Boliye, "
+                    + "kya karun aapke liye?");
+        if (has(s, "haha", "hahaha", "hehe", "lol", "mazedaar",
+                "funny hai", "hasi aa gayi"))
+            return chat("Hehe Boss, aap has diye to mera din "
+                    + "ban gaya! Aur kuch sunau?");
         if (has(s, "tumse baat karni hai", "baat karo", "baat karte hain"))
             return chat("Haan Boss, main sun rahi hoon. Boliye, kya baat hai?");
         if (has(s, "hasao", "hasa do", "hasi aa"))

@@ -10,7 +10,8 @@ import java.util.*;
 public final class SongPicker {
 
     public static final String OLD = "old", NEW = "new", BHAJAN = "bhajan",
-            LOFI = "lofi", PUNJABI = "punjabi", ROMANTIC = "romantic";
+            LOFI = "lofi", PUNJABI = "punjabi", ROMANTIC = "romantic",
+            TRENDING = "trending";
 
     private static final Map<String, String[]> LISTS = new LinkedHashMap<>();
     static {
@@ -97,6 +98,8 @@ public final class SongPicker {
             "Gerua", "Janam Janam", "Zaalima", "Nashe Si Chadh Gayi"});
     }
 
+    static { LISTS.put(TRENDING, LISTS.get(NEW)); }
+
     public static String[] list(String category) {
         String[] l = LISTS.get(category);
         return l == null ? LISTS.get(NEW) : l;
@@ -116,6 +119,7 @@ public final class SongPicker {
     public static String categoryFromText(String s) {
         if (s == null) return "";
         String x = " " + s + " ";
+        if (x.contains(" trending ")) return TRENDING;
         if (x.contains(" punjabi ")) return PUNJABI;
         if (x.contains(" bhajan ") || x.contains(" aarti ")
                 || x.contains(" mantra ") || x.contains(" chalisa ")) return BHAJAN;
@@ -134,7 +138,8 @@ public final class SongPicker {
             "hindi", "song", "songs", "gana", "gane", "music", "video",
             "old", "purane", "purana", "purani", "romantic", "punjabi",
             "bhajan", "aarti", "mantra", "lofi", "sukoon", "new", "naya",
-            "naye", "latest", "hit", "hits", "best", "wala", "wali",
+            "naye", "latest", "hit", "hits", "best", "trending",
+            "training", "wala", "wali",
             "chalao", "chala", "do", "lagao", "laga", "play", "karo",
             "wale", "gane", "haan", "please", "boss", "zara", "jara", "aur",
             "search", "karke", "youtube", "par", "mein", "me", "sunao",

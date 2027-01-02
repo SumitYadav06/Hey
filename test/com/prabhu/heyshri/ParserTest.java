@@ -152,7 +152,7 @@ public class ParserTest {
         CommandParser.setAssistantName("Siri");
         // v2.4 multi-turn conversation brain
         ConversationBrain b = new ConversationBrain();
-        checkBrain(b,"YouTube open karo aur search me song search karke koi sa bhi song play karo","ASK","SONG");
+        checkBrain(b,"YouTube open karo aur search me song search karke koi sa bhi song play karo","YOUTUBE_SEARCH","laga rahi hoon");
         checkBrain(b,"koi bhi Hindi old song play karo search karke","YOUTUBE_SEARCH","laga rahi hoon");
         checkBrain(b,"dusra wala","YOUTUBE_SEARCH","laga rahi hoon");
         checkBrain(b,"wahi wala","YOUTUBE_SEARCH","song");
@@ -197,10 +197,10 @@ public class ParserTest {
         checkBrain(b,"gana chalao","ASK","SONG");
         checkBrain(b,"koi bhi purana Hindi gana","YOUTUBE_SEARCH","laga rahi hoon");
         // v3.1 vague query: "koi sa bhi" kabhi search query nahi
-        check("YouTube open karo aur usme koi sa bhi song search karo","SONG_ASK",null);
-        check("यूट्यूब ओपन करो और उसमें कोई सा भी सॉन्ग सर्च करो","SONG_ASK",null);
-        check("youtube par kuch bhi gana chalao","SONG_ASK",null);
-        check("koi bhi song play karo","SONG_ASK",null);
+        check("YouTube open karo aur usme koi sa bhi song search karo","SONG_AUTO",null);
+        check("यूट्यूब ओपन करो और उसमें कोई सा भी सॉन्ग सर्च करो","SONG_AUTO",null);
+        check("youtube par kuch bhi gana chalao","SONG_AUTO",null);
+        check("koi bhi song play karo","SONG_AUTO",null);
         check("achha sa gana lagao","SONG_ASK",null);
         check("tum hi laga do gana","SONG_AUTO",null);
         check("YouTube par hindi old song search karo","YOUTUBE_SEARCH","hindi old songs");
@@ -208,9 +208,9 @@ public class ParserTest {
         check("punjabi gana chalao","YOUTUBE_SEARCH","punjabi songs");
         check("Chrome me koi bhi search karo","SEARCH_ASK",null);
         check("google par kuch bhi search karo","SEARCH_ASK",null);
-        check("google par koi sa bhi song search karo","SONG_ASK",null);
+        check("google par koi sa bhi song search karo","SONG_AUTO",null);
         ConversationBrain b2 = new ConversationBrain();
-        checkBrain(b2,"YouTube open karo aur usme koi sa bhi song search karo","ASK","kaun sa song");
+        checkBrain(b2,"YouTube open karo aur usme koi sa bhi song search karo","YOUTUBE_SEARCH","laga rahi hoon");
         checkBrain(b2,"koi bhi","YOUTUBE_SEARCH","laga rahi hoon");
         checkBrain(b2,"gana chalao","ASK","SONG");
         checkBrain(b2,"tum hi laga do","YOUTUBE_SEARCH","laga rahi hoon");
@@ -267,7 +267,7 @@ public class ParserTest {
             "you tube open karo aur usme koi sa bhi song search karo",
             "YouTube open karo aur usme koi sa bhi song search karo"));
         CommandParser.Result cr = b8.process(chosen,"Siri");
-        if(cr.action.equals("ASK")){pass++;System.out.println("PASS  voice alternative -> ASK");}
+        if(cr.action.equals("YOUTUBE_SEARCH")){pass++;System.out.println("PASS  voice alternative -> song");}
         else {fail++;System.out.println("FAIL  voice alternative -> "+cr);}
         String chosen2 = b8.chooseAlternative(java.util.Arrays.asList(
             "kuch ajeeb sa suna", "hey max torch chalao"));
@@ -613,7 +613,7 @@ public class ParserTest {
         check("torch ki battery kitni hai","BATTERY",null);
         check("youtube par pehla gana chalao","SONG_ASK",null);
         check("youtube par video chalao","SONG_ASK",null);
-        check("youtube par kuch bhi chalao","SONG_ASK",null);
+        check("youtube par kuch bhi chalao","SONG_AUTO",null);
         check("gaane chalao","SONG_ASK",null);
         check("arijit ke gaane sunao","YOUTUBE_SEARCH","arijit");
         check("whatsapp par gana chalao","SONG_ASK",null);
@@ -699,7 +699,7 @@ public class ParserTest {
         check("call karo papa ko","CALL_NAME","papa");
         check("WhatsApp par papa ko call karo","WHATSAPP_CALL","papa");
         check("gana chalao","SONG_ASK",null);
-        check("koi bhi hindi song chalao","YOUTUBE_SEARCH","hindi");
+        check("koi bhi hindi song chalao","SONG_AUTO",null);
         check("arijit singh ka gana chalao","YOUTUBE_SEARCH","arijit");
         check("YouTube par lag ja gale chalao","YOUTUBE_SEARCH","lag ja gale");
         check("subah 6 baje alarm lagao","ALARM","6");
@@ -3586,6 +3586,35 @@ public class ParserTest {
                 System.out.println("PASS  [memory] vaada+pin+delete"); }
             else { fail++; System.out.println("FAIL  [memory] " + mem); }
         }
+
+        // v7.50 screenshot commands
+        check("यूट्यूब open karo aur उसमें कोई सा भी सॉन्ग प्ले karo","SONG_AUTO",null);
+        check("trending song lagao","SONG_AUTO","trending");
+        check("ट्रेंडिंग सॉन्ग प्ले करो","SONG_AUTO","trending");
+        check("training song lagao","SONG_AUTO","trending");
+        check("डीजी लॉकर open karo aur उसमें dekho मेरी कौन-कौन सी idज़ हैं","APP_AGENT","digilocker");
+        check("ऐप open karo डिजीलॉकर aur उसमें dekho कौन-कौन से मेरे डॉक्यूमेंट हैं","APP_AGENT","digilocker");
+        check("DigiLocker open karo aur dekho mere kaun kaun se document hain","APP_AGENT","digilocker");
+        check("digilocker kholo","OPEN_APP","com.digilocker.android");
+        check("CapCut open karo aur video trim karo","VIDEO_EDIT","capcut");
+        check("instagram par reel play karo","SCREEN_ACTION","reel_open");
+        check("reel lagao","SCREEN_ACTION","reel_open");
+        check("reel play","SCREEN_ACTION","reel_open");
+        checkWake("hey shri","");
+        checkWake("हे श्री","");
+        checkWake("suno shri youtube kholo","youtube kholo");
+        {
+            ConversationBrain b50 = new ConversationBrain();
+            checkBrain(b50,"youtube par kesariya search karo","YOUTUBE_SEARCH","kesariya");
+            checkBrain(b50,"youtube par search nahi karna hai","CHAT","search nahi karungi");
+            checkBrain(b50,"ऐप open karo डिजीलॉकर aur document batao","APP_AGENT","digilocker");
+            checkBrain(b50,"bahut achha hai","CHAT","Boss");
+            checkBrain(b50,"trending song lagao","YOUTUBE_SEARCH","trending hindi songs");
+        }
+
+        check("InShot app me koi bhi project kholo 2-4 second par cut lagao filter lagao","VIDEO_EDIT","inshot");
+        check("इंसर्ट app me project kholo cut lagao filter lagao","VIDEO_EDIT","inshot");
+        check("कैपकट me project kholo cut lagao filter lagao","VIDEO_EDIT","capcut");
 
         System.out.println("\nRESULT: "+pass+" passed, "+fail+" failed");
         if(fail>0) System.exit(1);

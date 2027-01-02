@@ -80,6 +80,9 @@ public final class CommandParser {
             {"गाना","gana"},{"वीडियो","video"},{"सॉन्ग","song"},
             {"वीडियो एडिटर","video editor"},{"एडिटर","editor"},{"एक्सपोर्ट","export"},
             {"इफेक्ट","effect"},{"ग्लिच","glitch"},{"कैपकट","capcut"},
+            {"इंसर्ट","inshot"},{"इंसॉर्ट","inshot"},{"इनशॉट","inshot"},
+            {"इंशॉट","inshot"},{"इन शॉट","inshot"},{"in shot","inshot"},
+            {"काइन मास्टर","kinemaster"},{"वीएन","vn"},
             {"काइनमास्टर","kinemaster"},{"एसएसएमएल","ssml"},{"रिज़ॉल्यूशन","resolution"},
             {"क्वालिटी","quality"},{"फिल्टर","filter"},{"ट्रांज़िशन","transition"},
             // common recognition misspellings
@@ -264,6 +267,14 @@ public final class CommandParser {
             {"इनकॉग्नेटो","incognito"},{"गुप्त टैब","incognito tab"},
             {"मोड","mode"},{"मूड","mood"},
             {"गुप्त मोड","incognito mode"},{"प्राइवेट टैब","private tab"},
+            // v7.50 screenshot: DigiLocker/trending/document Devanagari
+            {"डीजी लॉकर","digilocker"},{"डिजीलॉकर","digilocker"},
+            {"डिजी लॉकर","digilocker"},{"डीजी","digi"},{"लॉकर","locker"},
+            {"ट्रेंडिंग","trending"},{"ट्रेन्डिंग","trending"},
+            {"डॉक्यूमेंट्स","document"},{"डॉक्यूमेंट","document"},
+            {"डाक्यूमेंट","document"},{"दस्तावेज़","document"},
+            {"दस्तावेज","document"},{"आईडीज़","id"},{"आईडी","id"},
+            {"digi locker","digilocker"},{"digilokar","digilocker"},
             {"incogneto","incognito"},{"incognitto","incognito"},
             {"in cognito","incognito"},{"incognito mood","incognito mode"},
         };
@@ -336,6 +347,7 @@ public final class CommandParser {
         APPS.put("youcut",    new String[]{"com.camerasideas.trimmer","YouCut",""});
         APPS.put("alight motion",new String[]{"com.alightcreative.motion","Alight Motion",""});
         APPS.put("makemytrip",new String[]{"com.makemytrip","MakeMyTrip","https://www.makemytrip.com"});
+        APPS.put("digilocker",new String[]{"com.digilocker.android","DigiLocker",""});
     }
 
     private static final String[] OPEN_VERBS = {"kholo","open","chalao","start","launch","khol"};
@@ -859,7 +871,8 @@ public final class CommandParser {
     /** User ne chunav Siri par chhoda hai? "tum hi laga do" type. */
     static boolean isDelegation(String s) {
         return has(s, "tum hi laga", "tum hi lagao", "tum hi chala", "tum hi chalao", "tum hi chun", "apni pasand",
-                "apni marzi", "jo marzi", "khud chun", "tum decide", "tum choose");
+                "apni marzi", "jo marzi", "khud chun", "tum decide", "tum choose",
+                "koi bhi", "koi sa bhi", "koi si bhi", "kuch bhi");
     }
 
     /** Query saaf karo: app naam, verbs, filler hata kar asli matlab. */
@@ -2748,6 +2761,12 @@ public final class CommandParser {
             if (q.isEmpty() && !songCtx) return openApp("youtube");
             // sirf "youtube chalao" = app kholo; "kuch bhi chalao" = gana poochho
             boolean vagueWords = has(s, "koi bhi", "kuch bhi", "koi sa", "koi si");
+            // v7.50: trending (galat suna training/break bhi, song
+            // ke saath ho tabhi) = khud trending Hindi song chuno.
+            if (hasWord(s, "trending", "training", "break")
+                    && has(s, "song", "gana", "music", "play", "chalao",
+                            "lagao", "bajao", "sunao"))
+                return r("SONG_AUTO", SongPicker.TRENDING);
             // "youtube par best/hit song chalao": sawal nahi, NEW list se naam
             if (isVagueQuery(q) && hasWord(s, "best", "hit", "hits"))
                 return r("SONG_AUTO", SongPicker.NEW);
@@ -2759,7 +2778,9 @@ public final class CommandParser {
             if (isVagueQuery(q) && (songCtx || vagueWords)
                     && !(q.isEmpty() && !vagueWords
                          && !has(s, "gana", "song", "music", "video", "search", "play"))) {
-                if (isDelegation(s)) return r("SONG_AUTO");
+                // "koi bhi/kuch bhi" = khud chuno, naam mat poochho.
+                if (vagueWords || isDelegation(s))
+                    return r("SONG_AUTO");
                 return r("SONG_ASK");
             }
             if (q.isEmpty()) return openApp("youtube");
@@ -2769,7 +2790,8 @@ public final class CommandParser {
             // saboot-match fail hota tha, play hota hi nahi tha (v4.7).
             if (play && SongPicker.isTypeOnly(s)
                     && hasWord(s, "hindi", "old", "romantic", "punjabi",
-                            "bhajan", "lofi", "new", "hit", "best")) {
+                            "bhajan", "lofi", "new", "hit", "best",
+                            "trending")) {
                 String cat = SongPicker.categoryFromText(s);
                 return r("SONG_AUTO", cat.isEmpty() ? SongPicker.NEW : cat);
             }
@@ -2777,6 +2799,10 @@ public final class CommandParser {
                 q = smartSongQuery(q);
             return r("YOUTUBE_SEARCH", q, play ? "play" : "", "");
         }
+        if (hasWord(s, "trending", "training", "break")
+                && has(s, "song", "gana", "music", "play", "chalao",
+                        "lagao", "bajao", "sunao"))
+            return r("SONG_AUTO", SongPicker.TRENDING);
         if (isDelegation(s) && has(s, "gana", "song", "music")) return r("SONG_AUTO");
         // ---- 10/14) gana kisi bhi order me: "chalao gana arijit ka",
         //      "play arijit song", "neele wala gana chalao" (Telegram nahi) ----
@@ -3447,7 +3473,7 @@ public final class CommandParser {
         // sirf kholkar rukna nahi (v7.21).
         if (hasWord(s, "shorts")
                 && has(s, "kholo", "khol", "open", "dekho", "chalao",
-                        "play", "dikhao")
+                        "play", "dikhao", "lagao", "laga do")
                 && !hasWord(s, "like", "dislike", "comment",
                         "share", "save"))
             return r("SCREEN_ACTION", "shorts_open", "youtube", "");
@@ -3479,7 +3505,8 @@ public final class CommandParser {
         if (verb == null) {
             // Sirf reel kholna: "reel kholo", "modi ki reel chalao"
             if (reel && has(s, "kholo", "khol", "open", "chalao",
-                    "dikhao", "play")) {
+                    "dikhao", "play", "lagao", "laga do", "bajao",
+                    "dekho", "sunao")) {
                 String name = screenTargetName(s, app);
                 return r("SCREEN_ACTION", "reel_open",
                         app.isEmpty() ? "instagram" : app,
@@ -3654,6 +3681,61 @@ public final class CommandParser {
      *  profile, WhatsApp chat, YouTube channel ka latest video.
      *  Naam "G18" jaisa chhota/number wala bhi chalega. Na mile to null. */
     private static Result appInnerCommand(String s) {
+        // v7.50: app ka naam bola = wahi app khule, uske andar ka
+        // kaam agent kare. YouTube/Google search kabhi nahi.
+        // "DigiLocker open karo aur dekho kaun se document hain",
+        // "app open karo DigiLocker aur document batao",
+        // "CapCut open karo aur video trim karo" (installed naam
+        // MainActivity list se milayega).
+        {
+            boolean openVerb = has(s, "kholo", "khol", "open", "chalao",
+                    "launch", "start");
+            boolean innerTask = has(s, "dekho", "batao", "dikhao",
+                    "document", "id", "trim", "edit", "like", "follow",
+                    "search", "dhundho", "padho", "check karo", "karo");
+            if (openVerb && innerTask
+                    && (has(s, " aur ", " phir ", " usme", " isme")
+                        || hasWord(s, "document"))) {
+                // Known app (youtube song wala raasta alag hai)
+                for (String alias : APPS.keySet()) {
+                    if (alias.equals("youtube") || alias.equals("google")
+                            || alias.equals("chrome")
+                            || alias.equals("browser")) continue;
+                    if (hasWord(s, alias)) {
+                        // Sirf kholna ho to aam OPEN_APP aage chalega;
+                        // dusra kaam saaf ho tabhi APP_AGENT.
+                        String rest = strip(s, alias);
+                        if (has(rest, "dekho", "batao", "dikhao",
+                                "document", "trim", "edit", "padho",
+                                "check", "search", "dhundho"))
+                            return r("APP_AGENT", alias, s,
+                                    APPS.get(alias)[1]);
+                    }
+                }
+                // Unknown installed app: "X app open karo aur ..."
+                // / "app open karo X aur ..." — naam 1-3 shabd.
+                java.util.regex.Matcher gm = java.util.regex.Pattern
+                    .compile("^(?:app (?:open karo|kholo|khol do) )?"
+                            + "(.+?)(?: app)? (?:open karo|kholo|khol do|"
+                            + "open kar do) (?:aur|phir) (.+)$")
+                    .matcher(s);
+                if (gm.matches()) {
+                    String name = strip(gm.group(1), "app", "mera",
+                            "meri", "ye", "yeh", "wo", "woh");
+                    if (!name.isEmpty()
+                            && name.split(" ").length <= 3
+                            && !isVagueQuery(name)
+                            && !hasWord(name, "gana", "song", "video",
+                                    "torch", "alarm", "call", "message"))
+                        return r("APP_AGENT", name, s, name);
+                }
+            }
+            // Bina "aur" ke bhi: "digilocker me mere document batao"
+            if (hasWord(s, "digilocker")
+                    && has(s, "document", "id", "dekho", "batao",
+                            "dikhao", "padho"))
+                return r("APP_AGENT", "digilocker", s, "DigiLocker");
+        }
         // Story/status lagana (v7.41): sirf app kholkar nahi
         // rukegi — text nikalo, editor kholo, likho, "laga dun?"
         // poochhkar hi bhejo. Photo bola ho to gallery khulegi,
@@ -4132,10 +4214,15 @@ public final class CommandParser {
                 "kaise karun", "kya hai", "kya hota", "sikhna",
                 "seekhna", "download karo", "install karo"))
             return null;
+        // Jo app pehle bola wahi — list order se CapCut kabhi
+        // InShot ki jagah nahi khulega (v7.50 screenshot).
         String app = "";
+        int appAt = Integer.MAX_VALUE;
         for (String a : new String[]{"capcut", "kinemaster",
-                "alight motion", "inshot", "youcut", "vn"})
-            if (hasWord(s, a)) { app = a; break; }
+                "alight motion", "inshot", "youcut", "vn"}) {
+            int i = (" " + s + " ").indexOf(" " + a + " ");
+            if (i >= 0 && i < appAt) { appAt = i; app = a; }
+        }
         boolean editorCtx = !app.isEmpty()
                 || has(s, "video editor", "editor app", "editing app")
                 || (hasWord(s, "editor")
@@ -4164,9 +4251,24 @@ public final class CommandParser {
                 && has(s, "lagao", "laga do", "add karo", "chuno",
                         "select", "effect", "filter"))
             effectTask = true;
-        if (!editorCtx && !exportTask && !effectTask) return null;
+        boolean projectTask = hasWord(s, "project", "draft")
+                && has(s, "kholo", "open", "chalao", "koi bhi",
+                        "pehla", "first");
+        boolean cutTask = has(s, "cut lagao", "cut karo", "kaato",
+                "split karo", "split lagao", "trim karo");
+        // Akela cut/trim = apna VIDEO_TRIM, editor nahi.
+        if (!editorCtx && !exportTask && !effectTask
+                && !projectTask) return null;
         // Sirf editor kholna hai, aage ka kaam nahi bola.
         java.util.List<String> tasks = new java.util.ArrayList<>();
+        if (projectTask) tasks.add("project");
+        if (cutTask) {
+            java.util.regex.Matcher cm = java.util.regex.Pattern
+                    .compile("(\\d+)\\s*(?:se|-|to)\\s*(\\d+)")
+                    .matcher(s);
+            tasks.add("cut:" + (cm.find()
+                    ? cm.group(1) + "-" + cm.group(2) : ""));
+        }
         if (effectTask)
             tasks.add("effect:" + (effect.isEmpty()
                     ? "effects" : effect));
@@ -4178,6 +4280,11 @@ public final class CommandParser {
             tasks.add((settingOnly ? "exportset:" : "export:")
                     + (res.isEmpty() ? "" : res));
         }
+        // Poora edit bola ho to export bhi khud, resolution
+        // best (1080p) khud chune — confirm baar-baar nahi.
+        if ((projectTask || cutTask) && effectTask
+                && !exportTask)
+            tasks.add("export:" + (res.isEmpty() ? "1080p" : res));
         if (tasks.isEmpty()) {
             if (!editorCtx) return null;
             tasks.add("open");

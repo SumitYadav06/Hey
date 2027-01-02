@@ -118,7 +118,10 @@ public class WakeListenerService extends Service {
         "है मेक्स", "ओ मैक्स", "सुनो मैक्स", "हाय मैक्स",
         "हैलो मैक्स", "हेलो मैक्स", "हे सीरि", "है सीरी",
         "है श्री", "ए श्री", "है शिरी", "हे शिरी", "हाय शिरी",
-        "hey shiri", "hai shri", "hey siri ji"
+        "hey shiri", "hai shri", "hey siri ji",
+        // v7.50: "Hey Shri" ke aur roop
+        "hey shree ji", "suno shri", "ok shri", "okay shri",
+        "सुनो श्री", "ओ श्री", "हे श्री जी", "हाय श्री जी"
     };
     private String cachedName;
     private List<String> cachedPhrases;
@@ -455,13 +458,28 @@ public class WakeListenerService extends Service {
             saveStatus();
             VoskMic.ensureModel(this, null, () -> {
                 // Model taiyaar: Google band karke Vosk par aa jao.
+                // v7.50: app saamne ho tab bhi — pehle yahin ruk
+                // jata tha, robot soya rehta tha.
+                MainActivity mm2 = MainActivity.instance;
                 if (running && !stopping && !paused
-                        && !MainActivity.foreground && !OverlayService.orbBusy) {
+                        && !OverlayService.orbBusy
+                        && !(MainActivity.foreground && mm2 != null
+                                && mm2.micBusy())) {
                     releaseRecognizer();
                     generation++;
                     ui.post(this::listenOnce);
                 }
-            }, why -> {});
+            }, why -> {
+                // Chup nahi: wajah status me, 1 minute me phir try.
+                lastError = "Hindi voice download nahi hua: "
+                        + why + " — phir try kar rahi hoon";
+                saveStatus();
+                ui.postDelayed(() -> {
+                    if (running && !stopping && !paused
+                            && !VoskMic.modelReady(this))
+                        listenOnce();
+                }, 60000);
+            });
         }
         if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)
                 != PackageManager.PERMISSION_GRANTED) {
@@ -519,8 +537,22 @@ public class WakeListenerService extends Service {
                     listeningNow = false;
                     lastCallbackAt = System.currentTimeMillis();
                     if (!running || stopping || paused) { cancelPartial(); return; }
-                    // App foreground aa gaya to retry nahi, pause.
-                    if (MainActivity.foreground) { pauseSelf(); return; }
+                    // v7.50: app saamne ho to bhi wake zinda —
+                    // mic khaali ho to Vosk/restart, pause sirf
+                    // asal mic chale tab.
+                    if (MainActivity.foreground) {
+                        MainActivity mm3 = MainActivity.instance;
+                        if (mm3 != null && mm3.micBusy()) {
+                            pauseSelf(); return;
+                        }
+                        if (VoskMic.modelReady(
+                                WakeListenerService.this)) {
+                            generation++;
+                            ui.post(WakeListenerService.this
+                                    ::listenOnce);
+                            return;
+                        }
+                    }
                     // Partial me wake sun liya tha to error par use
                     // phenko mat — wahi asal "Hey Siri" tha. Lekin
                     // command adhoora ho sakta hai: sthir samay poora

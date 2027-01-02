@@ -32,6 +32,8 @@ public class OrbView extends View {
     private final Path path = new Path();
     private final float[][] cur = new float[3][3];
     private boolean curInit = false;
+    private long stateAtNs = System.nanoTime();
+    private int prevState = 0;
 
     private static final int[][] PAL = {
         {Color.rgb(190, 175, 255), Color.rgb(125, 95, 255), Color.rgb(70, 60, 190)},
@@ -47,7 +49,11 @@ public class OrbView extends View {
     }
 
     public void setState(int s) {
-        if (state != s) { state = s; invalidate(); }
+        if (state != s) {
+            prevState = state; state = s;
+            stateAtNs = System.nanoTime();
+            invalidate();
+        }
     }
     public void setLevel(float l) {
         level = Math.max(0f, Math.min(1f, l));
@@ -114,7 +120,14 @@ public class OrbView extends View {
                 : state == 2 ? (float) Math.sin(t * 5.4) * 2.5f
                 : (float) Math.sin(t * 2.4) * 1.4f;
         cv.save();
-        float breathe = 1f + (state == 0 ? 0.012f : 0.022f)
+        // v7.50 wake pop: soye se jaagte hi chhota uchhal.
+        float sinceState = (System.nanoTime() - stateAtNs)
+                / 1_000_000_000f;
+        float pop = prevState == 0 && state != 0
+                && sinceState < 0.55f
+                ? 0.10f * (float) Math.sin(sinceState / 0.55f
+                        * Math.PI) : 0f;
+        float breathe = 1f + pop + (state == 0 ? 0.012f : 0.022f)
                 * (float) Math.sin(t * (state == 2 ? 5.4 : 2.2))
                 + smooth * 0.03f;
         cv.scale(breathe, breathe, cx, top + 50f * u);
@@ -470,6 +483,25 @@ public class OrbView extends View {
             cv.drawCircle(ex - 1.7f * u, ey - eh * 0.38f, 1.7f * u, p);
             cv.drawCircle(ex + 1.5f * u, ey + eh * 0.32f, 0.9f * u, p);
         }
+        // v7.50 bhavein: sunna=unche khush, sochna=ek unchi,
+        // bolna=khush, soya=neeche shaant.
+        if (state != 0) {
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(2.4f * u);
+            p.setStrokeCap(Paint.Cap.ROUND);
+            p.setColor(Color.argb(225, 220, 245, 255));
+            for (int side = -1; side <= 1; side += 2) {
+                float bx = cx + side * 11f * u + look;
+                float by = top + (state == 1 ? 23.5f
+                        : state == 3 && side > 0 ? 22.5f
+                        : state == 3 ? 25f : 24.5f) * u + lookY;
+                path.reset();
+                path.moveTo(bx - 5f * u, by + 1.5f * u);
+                path.quadTo(bx, by - 2.2f * u,
+                        bx + 5f * u, by + 1.5f * u);
+                cv.drawPath(path, p);
+            }
+        }
         // gaal ki roshni
         fill(Color.argb(state == 0 ? 60 : 140, 255, 140, 200));
         oval(cv, cx - 17f * u, top + 44f * u, 4.6f * u, 2.8f * u);
@@ -535,6 +567,16 @@ public class OrbView extends View {
                         1.7f * u, p);
             }
             p.setAlpha(255);
+        }
+        // Jaagte hi dil chamke (v7.50).
+        if (prevState == 0 && state == 1 && sinceState < 1.4f) {
+            float a = 1f - sinceState / 1.4f;
+            p.setTextSize(13f * u);
+            p.setColor(Color.argb((int) (a * 235), 255, 140, 200));
+            cv.drawText("\u2764", cx + 30f * u,
+                    top + 20f * u - sinceState * 9f * u, p);
+            cv.drawText("\u2726", cx - 38f * u,
+                    top + 26f * u - sinceState * 7f * u, p);
         }
         if (state == 0) {
             for (int i = 0; i < 3; i++) {

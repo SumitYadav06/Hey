@@ -1,4 +1,39 @@
-# Hey Shri — Free Hindi Voice Assistant (v7.49)
+# Hey Shri — Free Hindi Voice Assistant (v7.50)
+
+## v7.50 — app khule, search nahi; wake/reel/song pakka
+- App ka naam bola (DigiLocker/Instagram/WhatsApp/CapCut ya
+  phone me installed koi bhi) to wahi app khulegi, YouTube/
+  Google search kabhi nahi. Devanagari naam bhi chalega
+  (डीजी लॉकर = DigiLocker). App na mile to sach bolegi.
+- DigiLocker khulkar screen dekh kar document list batayegi;
+  login/OTP/PIN par ruk kar bolegi, khud type nahi karegi.
+- Mana karne par wahi galti usi baatcheet me dobara nahi
+  ("YouTube par search nahi karna hai" yaad rahega).
+- "Koi bhi/trending song play karo" par khud trending Hindi
+  song chune gi, play dabakar baj raha hai verify karegi.
+  Naam baar-baar nahi poochhegi.
+- Wake: "Hey Shri/Hey Siri/हे श्री" par orb jaagega + mic on.
+  Setup me wake ka sachha status (sun rahi/model/battery),
+  tap par theek hoga. Battery restriction OFF wala button.
+- Robot premium: jaagte hi uchhal + dil chamak, bhavein se
+  sunna-bolna-sochna-soya saaf dikhega.
+- Agent SkyDive jaisa: kadam fail ho to wait/scroll/back/
+  dusra raasta 2-3 baar try, status me batayegi kya kar
+  rahi hai. Sach me atke tabhi rukegi, wajah ke saath.
+- Reel: "reel lagao/play" seedha Reels khulega, chal rahi
+  hai verify hoga, na ho to tab/deep-link dobara try.
+- Aam baat ("bahut achha hai") par pyaar se jawab, "Phir se
+  boliye" nahi.
+- InShot bola to InShot hi khulega (इंसर्ट/इंसॉर्ट bhi
+  pehchane), CapCut nahi. Project kholo, cut, filter,
+  export — poora edit agent khud karega, resolution best
+  1080p khud chune ga, confirm baar-baar nahi poochhega.
+- Chat ka upar kinara gradient fade — hard line nahi.
+  Mic proper icon (emoji nahi), bolna band hote hi khud
+  send. Menu me New chat (yaad rakho / sab bhool jao chunav).
+- Call = live baat-cheet: badi screen robot, timer/status,
+  bolte time tok sakte ho, kaam bhi karwaye, chup 45
+  second rahe to call khud band, band button saaf.
 
 ## v7.49 — v7.48 hi, naya release
 - v7.48 ka APK build pass tha, release publish GitHub ki
